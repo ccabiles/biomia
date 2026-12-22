@@ -1,7 +1,7 @@
 // All sound. Music and effects are played by a small built-in synthesizer; only the
 // announcer is recorded (voice/*.mp3).
 const Sound = (() => {
-  let ctx, master, musicBus, fxBus, verb, noiseBuf, timer, song = null, step = 0, nextT = 0, fighting = false, arena = "savanna";
+  let ctx, master, musicBus, fxBus, verb, noiseBuf, hitBus, timer, song = null, step = 0, nextT = 0, fighting = false, arena = "savanna";
   const on = {music: true, fx: true}, voices = {};
   try { Object.assign(on, JSON.parse(localStorage.getItem("biomia-sound") || "{}")); } catch {}
   const VOL = {music: .5, fx: .8};
@@ -19,6 +19,9 @@ const Sound = (() => {
     master = ctx.createGain(); master.gain.value = .9; master.connect(comp);
     musicBus = ctx.createGain(); musicBus.gain.value = on.music ? VOL.music : 0; musicBus.connect(master);
     fxBus = ctx.createGain(); fxBus.gain.value = on.fx ? VOL.fx : 0; fxBus.connect(master);
+    // Hits run through overdrive for grit, plus one quick echo for size
+    hitBus = ctx.createWaveShaper(); const curve = new Float32Array(1024); for (let i = 0; i < 1024; i++) curve[i] = Math.tanh((i / 511.5 - 1) * 3.2); hitBus.curve = curve; hitBus.oversample = "2x";
+    const hg = ctx.createGain(), echo = ctx.createDelay(.2), eg = ctx.createGain(); hg.gain.value = 1.4; echo.delayTime.value = .062; eg.gain.value = .22; hitBus.connect(hg).connect(fxBus); hg.connect(echo).connect(eg).connect(fxBus);
     const n = ctx.sampleRate; noiseBuf = ctx.createBuffer(1, n * 2, n); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const ir = ctx.createBuffer(2, n * 2.4, n); for (let ch = 0; ch < 2; ch++) { const q = ir.getChannelData(ch); for (let i = 0; i < q.length; i++) q[i] = (Math.random() * 2 - 1) * (1 - i / q.length) ** 3.2; }
     verb = ctx.createConvolver(); verb.buffer = ir; const wet = ctx.createGain(); wet.gain.value = .32; verb.connect(wet).connect(musicBus);
@@ -101,7 +104,27 @@ const Sound = (() => {
   }
 
   // ---- Blows ----
-  function hit(strength, weak) { if (!ready()) return; const t = ctx.currentTime; if (weak) { tone(t, 420, 260, .12, .25, "triangle"); noise(t, 1800, 900, .08, .25); return; } noise(t, 2600, 500, .1 + strength * .1, .5 + strength * .3, "lowpass"); tone(t, 170, 45, .16 + strength * .2, .8, "sine", {a: .002}); if (strength > .8) { noise(t + .02, 700, 90, .5, .5, "lowpass"); tone(t, 80, 30, .5, .6); } }
+// Arcade-style hits are stacked: a sharp snap, a distorted crack, a falling thump, a deep boom, then what the body is made of.
+  const BODY = {
+    fur: (t, p) => noise(t, 900 * p, 260, .13, .9, "lowpass"),
+    armor: (t, p) => { for (const [f, d] of [[1240, .22], [1870, .16], [2790, .1]]) tone(t, f * p, f * p * .985, d, .22, "square", {lp: [5200, 1500], a: .001}); },
+    wet: (t, p) => { noise(t, 700 * p, 2400, .12, .8, "bandpass", {q: 2.5}); tone(t + .03, 300 * p, 900, .07, .35); tone(t + .08, 420 * p, 1200, .05, .22); },
+    wood: (t, p) => { tone(t, 520 * p, 340, .07, .7, "triangle", {a: .001}); tone(t + .012, 830 * p, 610, .05, .4, "triangle", {a: .001}); noise(t + .05, 3500, 1800, .16, .25, "highpass"); },
+    skin: (t, p) => noise(t, 2400 * p, 1200, .05, .9, "bandpass", {q: 1.2, a: .001})
+  };
+  const body = tags => BODY[["armor", "wood", "wet", "fur"].find(k => tags.includes(k === "wood" ? "plant" : k)) || "skin"];
+  function hit(strength, weak, tags = [], ko = false) {
+    if (!ready()) return; const t = ctx.currentTime, p = .92 + Math.random() * .16, big = strength > .8, bus = hitBus; // slight pitch change, so no two hits match
+    if (weak) { tone(t, 620 * p, 300, .09, .45, "triangle", {bus, a: .001}); noise(t, 1500, 500, .09, .5, "bandpass", {bus}); body(tags)(t, p); return; }
+    noise(t, 7000, 3000, .025, 1.1, "highpass", {bus, a: .001});
+    noise(t + .004, 2300 * p, 650, big ? .15 : .09, big ? 1.5 : 1.15, "bandpass", {q: .8, bus, a: .001});
+    tone(t, 330 * p, 52, big ? .2 : .13, big ? 1.3 : 1, "triangle", {bus, a: .001});
+    tone(t, 130 * p, big ? 34 : 48, big ? .42 : .2, big ? 1.1 : .75, "sine", {a: .003});
+    body(tags)(t + .008, p);
+    if (big) { noise(t + .05, 1300, 90, .5, .75, "lowpass", {bus}); noise(t + .075, 3200 * p, 900, .09, .9, "bandpass", {bus, a: .001}); } // second crack, then rumble
+    if (ko) { tone(t + .05, 210, 24, 1.5, .55, "sine", {a: .005}); noise(t + .05, 2600, 60, 1.5, .5, "lowpass", {bus}); tone(t + .05, 880, 70, 1.1, .22, "sawtooth", {lp: [3000, 200], vib: [9, 25]}); }
+    if (big && on.music) { ramp(musicBus, VOL.music * .3, .03); setTimeout(() => on.music && ctx && ramp(musicBus, VOL.music, .4), ko ? 700 : 220); } // the music ducks so the blow stands out
+  }
   const whoosh = (t, d = .3, g = .3) => noise(t, 400, 2600, d, g, "bandpass", {q: 1.4, a: d * .5}), many = (n, gap, fn) => { for (let i = 0; i < n; i++) fn(i * gap, i); };
   const POWER = {
     water: t => { noise(t, 500, 3000, .7, .35, "bandpass", {a: .3}); many(9, .07, (o, i) => tone(t + .25 + o, 500 + Math.random() * 700, 1300 + i * 60, .07, .14)); noise(t + .85, 3200, 500, .5, .5); },
@@ -163,6 +186,6 @@ const Sound = (() => {
     setArena(a) { if (a !== arena) { arena = a; step = 0; } }, setFight(f) { fighting = f; },
     toggle(k) { on[k] = !on[k]; try { localStorage.setItem("biomia-sound", JSON.stringify(on)); } catch {} if (ctx) ramp(k === "music" ? musicBus : fxBus, on[k] ? VOL[k] : 0, .1); return on[k]; },
     // Used only for checking sound offline
-    async _render(what, secs) { const keep = [ctx, master, musicBus, fxBus, verb, noiseBuf], o = new OfflineAudioContext(1, 44100 * secs, 44100); build(o); musicBus.gain.value = VOL.music; fxBus.gain.value = VOL.fx; what({WEATHER, playPower, SONGS, playStep, POWER, setF: f => fighting = f, o}); const b = await o.startRendering(); [ctx, master, musicBus, fxBus, verb, noiseBuf] = keep; return b.getChannelData(0); }
+    async _render(what, secs) { const keep = [ctx, master, musicBus, fxBus, verb, noiseBuf, hitBus], o = new OfflineAudioContext(1, 44100 * secs, 44100); build(o); musicBus.gain.value = VOL.music; fxBus.gain.value = VOL.fx; what({WEATHER, playPower, SONGS, playStep, POWER, setF: f => fighting = f, o}); const b = await o.startRendering(); [ctx, master, musicBus, fxBus, verb, noiseBuf, hitBus] = keep; return b.getChannelData(0); }
   };
 })();

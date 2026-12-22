@@ -93,7 +93,7 @@ function context(s, turn) {
       const f = $("f" + foe);
       setHP(foe, turn.left);
       if (skipping) return;
-      Sound.hit(turn.special ? 1 : .5, turn.strong < .9); after(70, () => Sound.cry(turn.def.id, true));
+      Sound.hit(turn.special || !turn.left ? 1 : .5, turn.strong < .9 && turn.left > 0, turn.def.tags, !turn.left); after(90, () => Sound.cry(turn.def.id, true));
       f.classList.add("hurt"); after(130, () => f.classList.remove("hurt"));
       const n = document.createElement("div"); n.className = "num" + (turn.strong > 1.1 ? " strong" : turn.strong < .9 ? " weak" : ""); n.textContent = `-${turn.damage}`; n.style.left = B.x + "px"; n.style.top = Math.max(150, B.top) + "px"; n.style.animationDuration = 1.1 / speed + "s"; stage.append(n); setTimeout(() => n.remove(), 1100 / speed);
       if (turn.note) tell(turn.note);
