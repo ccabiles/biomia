@@ -74,10 +74,18 @@ const FX = (() => {
     boreal: ["flake", 3, {a: 1.3, spread: .4, v: [40, 90], g: 0, life: [5, 8], s: [2, 4], c: ["#fff"]}], tundra: ["flake", 4, {a: .5, spread: .3, v: [90, 190], g: 0, life: [3, 5], s: [1.5, 3], c: ["#fff"]}],
     arctic: ["flake", 5, {a: 1.5, spread: .4, v: [40, 100], g: 0, life: [4, 7], s: [2, 4], c: ["#fff"]}], marine: ["bubble", 2, {a: -Math.PI / 2, spread: .3, v: [40, 90], g: 0, life: [4, 7], s: [3, 8], c: ["#bff3ff"]}]
   };
+  // Freeze-frame on a big hit: everything stops while a burst flashes at the point of impact
+  const held = {until: 0, from: 0, x: 0, y: 0, r: 0};
+  function hold(ms, px, py, r) { held.from = performance.now(); held.until = held.from + ms; held.x = px; held.y = py; held.r = r; }
+  function impact(now) {
+    const t = Math.min(1, Math.max(0, (now - held.from) / (held.until - held.from))), k = .55 + .45 * (1 - (1 - t) ** 3); x.save(); x.translate(held.x, held.y); x.rotate(.2);
+    for (const [q, c, a] of [[1, "#ffd21f", .85], [.62, "#ffffff", .95]]) { x.globalAlpha = a; x.fillStyle = c; x.beginPath(); for (let i = 0; i < 24; i++) { const an = i * T / 24, rr = held.r * q * k * (i % 2 ? .36 : i % 4 ? .72 : 1); x.lineTo(Math.cos(an) * rr, Math.sin(an) * rr); } x.closePath(); x.fill(); }
+    x.restore();
+  }
   let tick = 0, looks = {}, weather = null, power = 0, clock = 0, drops = 0; // a challenge fades in and out over everything
   function frame(now) {
     requestAnimationFrame(frame);
-    const gap = Math.min(1, (now - last) / 1000 || 0), real = Math.min(.05, gap), dt = real * speed; last = now;
+    const gap = Math.min(1, (now - last) / 1000 || 0), real = Math.min(.05, gap), dt = now < held.until ? 0 : real * speed; last = now;
     if (!W) return;
     tick += real;
     if (ambient && tick > .35) { tick = 0; const [k, n, o] = AIR[ambient]; for (let i = 0; i < n; i++) emit(k, R(-60, W), ambient === "marine" ? H * R(.6, 1) : R(-20, H * .7), 1, o); }
@@ -95,7 +103,8 @@ const FX = (() => {
     }
     shapes = shapes.filter(s => (s.t += dt * 1000 / s.ms) < 1);
     for (const s of shapes) { x.save(); s.draw(x, s.t); x.restore(); }
+    if (now < held.until) impact(now);
   }
   requestAnimationFrame(frame);
-  return {emit, shape, warp, ring, bolt, slash, flash, night, jaws, roots, spikes, beam, tornado, lob, R, setSpeed: v => speed = v, setLooks: l => looks = l, setWeather(id) { if (id) { weather = {id, on: true}; power = clock = 0; } else if (weather) weather.on = false; }, setAir: a => ambient = a, clear: () => { parts = []; shapes = []; weather = null; }};
+  return {emit, shape, warp, hold, ring, bolt, slash, flash, night, jaws, roots, spikes, beam, tornado, lob, R, setSpeed: v => speed = v, setLooks: l => looks = l, setWeather(id) { if (id) { weather = {id, on: true}; power = clock = 0; } else if (weather) weather.on = false; }, setAir: a => ambient = a, clear: () => { parts = []; shapes = []; weather = null; }};
 })();

@@ -91,7 +91,20 @@ function say(t, count) { const e = $("call"); e.textContent = t; e.className = c
 const tell = t => { if (!skipping) $("story").textContent = t; };
 
 // ---- Time: every wait obeys the speed and skip buttons ----
-const wait = ms => skipping ? Promise.resolve() : new Promise(r => { const done = () => { clearTimeout(t); wakers.delete(done); r(); }; const t = setTimeout(done, ms / speed); wakers.add(done); });
+const live = new Set(); let frozen = 0, paused = [];
+const wait = ms => skipping ? Promise.resolve() : new Promise(r => {
+  const now = performance.now(), w = {end: now + ms / speed + Math.max(0, frozen - now), done() { clearTimeout(w.t); wakers.delete(w.done); live.delete(w); r(); }};
+  w.t = setTimeout(w.done, w.end - now); wakers.add(w.done); live.add(w);
+});
+// Freeze-frame: movement, particles and every pending wait stop together for a moment, then carry on.
+const FREEZE = {special: 130, ko: 280}; // milliseconds
+function freeze(ms, p) {
+  if (skipping || calm.matches) return; ms /= Math.max(1, speed);
+  const now = performance.now(); frozen = now + ms; FX.hold(ms, p.x, p.y, Math.max(p.w, p.h) * .62);
+  for (const w of live) { w.end += ms; clearTimeout(w.t); w.t = setTimeout(w.done, w.end - now); }
+  for (const a of stage.getAnimations({subtree: true})) if (a.playState === "running" && !a.effect.target.classList.contains("num")) { a.pause(); paused.push(a); }
+  setTimeout(() => { for (const a of paused) if (a.playState === "paused") a.play(); paused = []; }, ms);
+}
 const after = (ms, fn) => { const id = run; wait(ms).then(() => id === run && !skipping && fn()); };
 
 function place(s) {
@@ -107,7 +120,7 @@ function context(s, turn) {
   const play = (el, list, ms, easing, dist, h) => {
     if (skipping || calm.matches) return;
     el.getAnimations().forEach(a => a.cancel());
-    el.animate(frames(list, dist, d, h), {duration: ms / speed, fill: "forwards", easing});
+    const a = el.animate(frames(list, dist, d, h), {duration: ms / speed, fill: "forwards", easing}); if (performance.now() < frozen) { a.pause(); paused.push(a); }
   };
   return {
     A, B, D, d, el: $("f" + s), up: -Math.PI / 2, aim: d > 0 ? 0 : Math.PI, wait, after,
@@ -125,7 +138,9 @@ function context(s, turn) {
       const n = document.createElement("div"); n.className = "num" + (turn.strong > 1.1 ? " strong" : turn.strong < .9 ? " weak" : ""); n.textContent = `-${turn.damage}`; n.style.left = B.x + "px"; n.style.top = Math.max(150, B.top) + "px"; n.style.animationDuration = 1.1 / speed + "s"; stage.append(n); setTimeout(() => n.remove(), 1100 / speed);
       if (turn.note) tell(turn.note);
       if (turn.special) { window.World?.shake(1); stage.classList.remove("shake"); void stage.offsetWidth; stage.classList.add("shake"); }
-      return react(turn.def, (l, ms) => { play(fmv, l, ms, "ease-out", Math.min(D, stage.clientWidth * .5), B.h); return wait(ms); }, turn, lift, far, B);
+      const rest = react(turn.def, (l, ms) => { play(fmv, l, ms, "ease-out", Math.min(D, stage.clientWidth * .5), B.h); return wait(ms); }, turn, lift, far, B);
+      if (turn.special || !turn.left) freeze(turn.left ? FREEZE.special : FREEZE.ko, B);
+      return rest;
     }
   };
 }
@@ -224,18 +239,29 @@ function ask() {
   if (Score.known(state.L, state.R)) $("stake").textContent = "You've already seen these two fight during this streak, so this one is just for fun.";
   else $("stake").textContent = Score.streak ? `Streak: ${Score.streak}. A right answer earns ${Score.points(Score.streak + 1)} points.` : `A right answer earns ${Score.points(1)} points and starts a streak.`;
   for (const s of ["L", "R"]) $("guess").querySelector(`[data-side=${s}]`).innerHTML = `<img src="${art(byId[state[s]])}" alt="">${byId[state[s]].name}`;
+  $("predict").dataset.step = "who"; $("predictH").textContent = "Who will win?"; $("back").textContent = Cup.playing ? "Back to bracket" : "Change fighters";
   closeCards(); state.slot = ""; draw(); phase("predict"); $("predict").focus({preventScroll: true}); $("predict").scrollIntoView({block: "nearest", behavior: calm.matches ? "auto" : "smooth"});
 }
-const predict = s => { Sound.click(); start(false, state[s]); };
+// Then they can say why, for bonus points
+let asked = null;
+function predict(s) {
+  Sound.click(); const g = byId[state[s]], f = byId[state[other(s)]];
+  if (Score.known(g.id, f.id)) return start(false, g.id);
+  asked = {guess: g.id, ...whyOptions(g, f, state.arena)}; const list = asked.options.map(t => [Math.random(), t]).sort((a, b) => a[0] - b[0]).map(p => p[1]);
+  $("predict").dataset.step = "why"; $("predictH").textContent = `Why will ${g.name} win?`; $("stake").textContent = `Which adaptation will matter most in the ${arenaById[state.arena].name.toLowerCase()} arena? Get both right for ${Score.BONUS} extra points.`;
+  $("reasons").replaceChildren(...list.map(t => { const b = document.createElement("button"); b.type = "button"; b.textContent = t; b.addEventListener("click", () => { Sound.click(); start(false, asked.guess, {pick: t, right: asked.right}); }); return b; }));
+  $("predict").focus({preventScroll: true}); $("predict").scrollIntoView({block: "nearest", behavior: calm.matches ? "auto" : "smooth"});
+}
 function openBadges() { Score.badges($("badges")); if (!$("badges").open) $("badges").showModal(); $("badges").scrollTop = 0; }
 
 let struckBy = null, yelled = false;
-async function start(replay, guess) {
+async function start(replay, guess, why) {
   struckBy = replay === true ? struckBy : rollChallenge(state.arena);
   const id = ++run; skipping = false; wakers.forEach(f => f());
   closeCards(); calmDown(); state.slot = ""; draw(); FX.clear(); FX.setSpeed(speed); phase("fight"); scrollTo({top: 0, behavior: calm.matches ? "auto" : "smooth"});
   const L = byId[state.L], R = byId[state.R], result = battle(L, R, state.arena, struckBy);
-  verdict = Score.settle(guess, result, state.arena);
+  verdict = Score.settle(guess, result, state.arena, why); if (replay !== true) Cup.record(result, guess);
+  $("again").innerHTML = Cup.playing ? '<span aria-hidden="true">🏆</span> Bracket' : '<span aria-hidden="true">🥊</span> New battle';
   for (const k of [result.winner.id, `move-${L.id}`, `move-${R.id}`]) Sound.preload(k); yelled = false; Sound.loadVoices(L.id); Sound.loadVoices(R.id);
   tell(`${L.name} against ${R.name} in the ${arenaById[state.arena].name.toLowerCase()} arena`);
   for (const n of ["3", "2", "1"]) { if (!skipping) { say(n, true); Sound.beep(); Sound.say(n); } await wait(800 * speed); if (id !== run) return; }
@@ -306,7 +332,9 @@ async function finish(res, id) {
 }
 
 function calmDown() { FX.setWeather(null); window.World?.weather?.(null); stage.classList.remove("rumble"); }
-function setup() { run++; calmDown(); chip(); skipping = true; wakers.forEach(f => f()); skipping = false; FX.clear(); FX.setSpeed(1); document.querySelectorAll(".num").forEach(n => n.remove()); for (const s of ["L", "R"]) $("f" + s).style.zIndex = ""; state.slot = "L"; $("call").textContent = ""; phase("choose"); draw(); }
+function setup() { Cup.leave(); run++; calmDown(); chip(); skipping = true; wakers.forEach(f => f()); skipping = false; FX.clear(); FX.setSpeed(1); document.querySelectorAll(".num").forEach(n => n.remove()); for (const s of ["L", "R"]) $("f" + s).style.zIndex = ""; state.slot = "L"; $("call").textContent = ""; phase("choose"); draw(); }
+
+function leaveBattle() { const back = Cup.playing; setup(); if (back) Cup.open(true); else $("go").focus({preventScroll: true}); }
 
 // ---- Cards: one on each side, open one or both ----
 let opener = null;
@@ -349,11 +377,13 @@ for (const box of ["roster", "map"]) $(box).addEventListener("click", e => {
   if (state[o] === id) state[o] = state[s];
   state[s] = id; state.slot = o; draw(); Sound.click();
 });
-for (const s of ["L", "R"]) $("f" + s).addEventListener("click", () => { if (body.dataset.phase === "predict") return predict(s); if (body.dataset.phase !== "choose") setup(); state.slot = s; draw(); });
+for (const s of ["L", "R"]) $("f" + s).addEventListener("click", () => { if (body.dataset.phase === "predict") return $("predict").dataset.step === "who" && predict(s); if (body.dataset.phase !== "choose") setup(); state.slot = s; draw(); });
 stage.addEventListener("click", e => { const b = e.target.closest("[data-card]"); if (b) openCard(b.dataset.card); });
 $("arenas").addEventListener("click", e => { const a = e.target.closest("button")?.dataset.arena; if (a) { state.arena = a; draw(); Sound.click(); $("arenas").querySelector(`[data-arena=${a}]`).focus(); } });
 $("guess").addEventListener("click", e => { const b = e.target.closest("button"); if (b) predict(b.dataset.side); });
-$("watch").addEventListener("click", () => start()); $("back").addEventListener("click", () => { setup(); $("go").focus({preventScroll: true}); });
+$("watch").addEventListener("click", () => start()); $("back").addEventListener("click", leaveBattle); $("noWhy").addEventListener("click", () => start(false, asked.guess));
+$("tourney").addEventListener("click", () => { Sound.click(); Cup.open(); });
+Cup.onPlay(m => { state.L = m.L; state.R = m.R; state.arena = m.arena; ask(); scrollTo({top: 0}); });
 $("chip").addEventListener("click", openBadges);
 $("badges").addEventListener("click", e => {
   const b = e.target.closest("[data-do]"); if (e.target === $("badges") || b?.dataset.do === "close") return $("badges").close();
@@ -361,7 +391,7 @@ $("badges").addEventListener("click", e => {
 });
 $("shuffle").addEventListener("click", () => { const pick = l => l[Math.random() * l.length | 0]; state.L = pick(CREATURES).id; do state.R = pick(CREATURES).id; while (state.R === state.L); state.arena = pick(ARENAS).id; draw(); Sound.click(); });
 $("go").addEventListener("click", ask); $("replay").addEventListener("click", () => start(true));
-$("again").addEventListener("click", () => { setup(); $("go").focus({preventScroll: true}); });
+$("again").addEventListener("click", leaveBattle);
 $("logo").addEventListener("click", () => { closeCards(); setup(); view("grid"); scrollTo({top: 0, behavior: calm.matches ? "auto" : "smooth"}); });
 $("speed").addEventListener("click", e => { const fast = speed === PACE.normal; speed = fast ? PACE.double : PACE.normal; FX.setSpeed(speed); e.target.setAttribute("aria-pressed", fast); e.target.textContent = fast ? "Normal speed" : "Double speed"; });
 $("skip").addEventListener("click", () => { skipping = true; wakers.forEach(f => f()); FX.clear(); });

@@ -76,3 +76,18 @@ function reasons(w, l, arenaId, struck) {
   const must = facts.slice(0, 2), extra = out.find(o => !must.includes(o)), top = extra ? [...must, extra] : must;
   return top;
 }
+
+// "Why will it win?" One answer is the adaptation that would matter most. The others are true facts too, but they
+// don't help here: they suit a different habitat, or they help the opponent.
+function whyOptions(g, f, arenaId) {
+  const mine = reasons(g, f, arenaId).filter(r => r.adaptation).map(r => r.text), right = mine[0], theirs = reasons(f, g, arenaId).filter(r => r.adaptation).map(r => r.text);
+  const group = arenaById[arenaId].group, fits = fit(g, arenaId).v > 1, own = [];
+  if (!fits) own.push(`${g.name}'s ${g.homeWhy}`);
+  for (const k of ["heat", "drought", "cold", "flood", "salt", "sand", "storm", "wind"]) { const c = CHALLENGES[k]; if (c.good[g.id] && !c.arenas.some(a => arenaById[a].group === group)) own.push(`${g.name}'s ${c.good[g.id]}`); }
+  // Skip anything that nearly repeats another choice or one of the real reasons
+  const words = t => t.toLowerCase().replace(/'s\b/g, "").match(/[a-z]{4,}/g).filter(w => !["keep", "keeps", "from", "with", "that", "this", "into", "body"].includes(w) && !`${g.name} ${f.name}`.toLowerCase().includes(w));
+  const alike = (a, b) => { const B = words(b); return words(a).filter(w => B.some(v => v.slice(0, 5) === w.slice(0, 5))).length > 1; };
+  const wrong = [];
+  for (const t of [own[0], theirs[0], ...own.slice(1), theirs[1], `${g.name}'s ${g.bodyWhy}`, `${f.name}'s ${f.bodyWhy}`, `${f.name}'s ${f.moveWhy}`]) if (wrong.length < 3 && t && !/ this$/.test(t) && ![...mine, ...wrong].some(o => o === t || alike(o, t))) wrong.push(t);
+  return {right, options: [right, ...wrong]};
+}

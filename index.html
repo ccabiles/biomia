@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Biomia battle arena</title>
-<meta name="claude:search" content="Biomia is a creature battle game. Pick two of 27 illustrated card creatures and one of eight habitats, then watch an animated one-on-one fight with health bars. The winner is decided by each creature's features and the environment, with the reasons shown afterward. A full-width illustrated arena sits above a roster of creatures, which can also be seen and picked on a world map of their home regions. Arenas are 3D dioramas with music, and two cards can be opened side by side to compare; a 3D carousel shows all the card art, or a grid shows every card at once; players predict the winner to earn points, streaks and badges; about one battle in ten is hit by an environmental challenge such as a flood or eclipse. Similar to a fighting-game character select or trading card battle.">
+<meta name="claude:search" content="Biomia is a creature battle game. Pick two of 27 illustrated card creatures and one of eight habitats, then watch an animated one-on-one fight with health bars. The winner is decided by each creature's features and the environment, with the reasons shown afterward. A full-width illustrated arena sits above a roster of creatures, which can also be seen and picked on a world map of their home regions. Arenas are 3D dioramas with music, and two cards can be opened side by side to compare; a 3D carousel shows all the card art, or a grid shows every card at once; players predict the winner to earn points, streaks and badges; about one battle in ten is hit by an environmental challenge such as a flood or eclipse. Similar to a fighting-game character select or trading card battle. Includes winner predictions with points and badges, a question on which adaptation will decide the fight, and a knockout tournament for 8 or 16 creatures.">
 <link rel="icon" type="image/png" sizes="64x64" href="icons/favicon-64.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
@@ -45,7 +45,7 @@
     </div>
     <div class="row">
       <h2 id="rosterH">Creatures</h2>
-      <div class="tools"><p id="hint"></p><div class="seg" role="group" aria-label="Show creatures as"><button id="asGrid" type="button">Grid</button><button id="asMap" type="button">World map</button></div><button id="shuffle" type="button"><span aria-hidden="true">🎲</span> Surprise me</button></div>
+      <div class="tools"><p id="hint"></p><div class="seg" role="group" aria-label="Show creatures as"><button id="asGrid" type="button">Grid</button><button id="asMap" type="button">World map</button></div><button id="shuffle" type="button"><span aria-hidden="true">🎲</span> Surprise me</button><button id="tourney" type="button"><span aria-hidden="true">🏆</span> Tournament</button></div>
     </div>
     <div id="roster" role="group" aria-labelledby="rosterH"></div>
     <div id="mapBox" hidden><div id="map" role="group" aria-label="World map of Biomia"><img src="map.webp" alt="" width="1491" height="1055"></div></div>
@@ -63,7 +63,8 @@
     <h2 id="predictH">Who will win?</h2>
     <p id="stake"></p>
     <div id="guess"><button type="button" data-side="L"></button><button type="button" data-side="R"></button></div>
-    <div class="tools"><button id="watch" type="button">Just watch</button><button id="back" type="button">Change fighters</button></div>
+    <div id="reasons" role="group" aria-labelledby="predictH"></div>
+    <div class="tools"><button id="noWhy" type="button">Skip this question</button><button id="watch" type="button">Just watch</button><button id="back" type="button">Change fighters</button></div>
   </section>
 
   <section id="fight" aria-label="Battle controls">
@@ -88,6 +89,7 @@
 <aside class="card" id="cardL" aria-label="Left fighter's card" hidden></aside>
 <aside class="card" id="cardR" aria-label="Right fighter's card" hidden></aside>
 
+<dialog id="cup" aria-label="Tournament"></dialog>
 <dialog id="badges" aria-label="Badges"></dialog>
 <dialog id="big" aria-label="Card"><button type="button" aria-label="Close card"><img alt="" width="720" height="1008"></button></dialog>
 
@@ -99,6 +101,7 @@
 <script src="attacks.js"></script>
 <script src="score.js"></script>
 <script src="audio.js"></script>
+<script src="cup.js"></script>
 <script src="game.js"></script>
 <script type="module" src="world.js"></script>
 </body>

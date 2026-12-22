@@ -90,6 +90,33 @@ button:hover{background:#0005}
 #badges{border:0;border-radius:20px;background:#fff;color:var(--ink);padding:22px clamp(16px,4vw,32px);width:min(94vw,660px);max-height:92dvh;overflow:auto;margin:auto}#badges::backdrop{background:#04123ad9}
 #badges h2{margin-bottom:6px;outline:0}
 #badges .fine{margin:18px 0 12px}#badges .tools button:not(.main){background:#e4e9f5;color:var(--ink)}
+#reasons{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:min(100%,900px)}
+#reasons button{background:#fff;color:var(--ink);text-align:left;padding:14px 18px;font-size:17px;line-height:1.3;border-radius:16px;box-shadow:0 4px 0 #0005}#reasons button:hover{background:var(--sun)}
+[data-step=who] :is(#reasons,#noWhy),[data-step=why] :is(#guess,#watch){display:none}
+
+/* Tournament */
+#cup{border:0;border-radius:20px;background:#fff;color:var(--ink);padding:22px clamp(14px,3vw,32px);width:min(96vw,1180px);max-height:94dvh;overflow:auto;margin:auto}#cup::backdrop{background:#04123ad9}
+#cup h2{font-size:clamp(26px,3.4vw,38px);margin-bottom:6px;outline:0}
+#cup .tools button:not(.main){background:#e4e9f5;color:var(--ink)}#cup .seg button[aria-pressed=true]{background:var(--ink)!important;color:#fff}
+#cup .tools{margin:14px 0}
+.entrants{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:8px}
+.entrants button{display:grid;justify-items:center;gap:4px;padding:8px 4px;background:#eef2fa;color:var(--ink);font-size:14px;line-height:1.15}.entrants img{width:60px;height:52px;object-fit:contain}
+.entrants button:hover{background:#dbe3f3}.entrants [aria-pressed=true]{background:var(--sun);box-shadow:0 0 0 3px #c47a00}
+.bracket{display:flex;overflow-x:auto;padding-bottom:8px;outline-color:var(--ink)}
+.round{flex:1 0 160px;display:flex;flex-direction:column}.round h3{text-align:center;font-size:18px;margin-bottom:6px}
+.round ol{flex:1;list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.round li{flex:1;display:flex;align-items:center;position:relative;padding:3px 14px}
+.round li>div{flex:1;display:flex;align-items:center;gap:6px;height:38px;padding:2px 8px;border-radius:10px;background:#e4e9f5;font-size:15px;font-weight:800;line-height:1.1}
+.round img{width:34px;height:32px;object-fit:contain;flex:none}
+.round:not(:last-child) li::after{content:"";position:absolute;right:0;width:14px;border:0 solid #9aa5bd}
+.round:not(:last-child) li:nth-child(odd)::after{top:50%;bottom:0;border-width:2px 2px 0 0}.round:not(:last-child) li:nth-child(even)::after{top:0;bottom:50%;border-width:0 2px 2px 0}
+.round:not(:first-child) li::before{content:"";position:absolute;left:0;width:14px;top:50%;border-top:2px solid #9aa5bd}
+.round .empty>div{background:#f3f5fa;box-shadow:inset 0 0 0 2px #cfd6e6}
+.round .won>div{background:#bdeeaa}.round .lost>div{color:#5c6884;background:#eceff5}.round .lost img{filter:grayscale(1);opacity:.6}
+.round .up>div,.round .top>div{background:var(--sun);box-shadow:0 0 0 3px #c47a00}
+.champ{display:flex;align-items:center;gap:20px}.champ img{width:clamp(110px,18vw,190px);height:clamp(110px,18vw,190px);object-fit:contain;padding:14px;border-radius:50%;background:radial-gradient(#fff3b0,var(--sun));box-shadow:0 0 0 6px #c47a00}
+.confetti{position:fixed;inset:0;overflow:hidden;pointer-events:none}.confetti i{position:absolute;top:-20px;width:10px;height:16px;border-radius:2px;animation:confetti 3s linear both}
+@keyframes confetti{to{transform:translateY(105vh) rotate(900deg)}}
 [data-phase=fight] #fight{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}
 [data-phase=result] #result{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px clamp(24px,5vw,72px);outline:0;padding-bottom:24px}
 [data-phase]:not([data-phase=choose]) #go{display:none}
@@ -192,6 +219,7 @@ button:hover{background:#0005}
   #result h3{margin-bottom:6px}#why{font-size:16px;gap:5px;margin:0}#twist{padding:8px 12px;margin-bottom:8px;font-size:16px}
   [data-phase=result] .hud button{visibility:hidden}
   [data-phase=result] .fighter{bottom:max(16%,98px)}
+  #reasons{grid-template-columns:minmax(0,1fr);gap:8px}#reasons button{padding:10px 14px;font-size:16px}.round{flex-basis:150px}
   #gPrev,#gNext{display:none}
   #all{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding:0 10px}
   .card{padding:12px 10px 24px}.card:not(.pair){width:100%}
