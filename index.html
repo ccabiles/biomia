@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-phase="choose">
+<script>if (!/^#[a-z]+-vs-[a-z]+-in-[a-z]+$/.test(location.hash)) document.body.dataset.intro = ""; // title screen, unless the link names a matchup</script>
 <main>
   <h1 class="sr">Biomia battle arena</h1>
   <section id="stage" aria-label="Arena">
@@ -28,6 +29,7 @@
     <button class="fighter" id="fL" type="button"><span class="mv"><img alt=""></span></button>
     <button class="fighter" id="fR" type="button"><span class="mv"><img alt=""></span></button>
     <canvas id="fx" aria-hidden="true"></canvas>
+    <div id="title"><img src="logo.webp" alt="Biomia" width="720" height="240"><button id="start" type="button">Start</button></div>
     <p id="call" aria-live="polite"></p>
     <svg id="paints" width="0" height="0" aria-hidden="true"><defs>
         <linearGradient id="goGold" x1="0" y1="0" x2="0" y2="1"><stop offset=".12" stop-color="#fff04a"/><stop offset=".5" stop-color="#ffd000"/><stop offset=".95" stop-color="#ff9800"/></linearGradient>

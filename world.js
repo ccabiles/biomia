@@ -210,7 +210,7 @@ if (gl) {
     view.ppu = s / 4 * window.Rig.zoom; view.d = H / view.ppu / 2 / tan; view.e = .29; view.pitch = view.e - Math.atan((2 * foot - 1) * tan); view.d *= Math.cos(view.e - view.pitch);
     if (W !== view.W || H !== view.H) { view.W = W; view.H = H; resize(); } cam.aspect = W / H; cam.far = 200; cam.updateProjectionMatrix();
   }
-  function aim(t) { const a = orbit + (calm.matches ? 0 : Math.sin(t * .21) * .022 + px * .03), j = shake * .16; cam.position.set(window.Rig.pan + Math.sin(a) * view.d * Math.cos(view.e) + (Math.random() - .5) * j, Math.sin(view.e) * view.d + (Math.random() - .5) * j, Math.cos(a) * view.d * Math.cos(view.e)); cam.rotation.set(-view.pitch, a, 0, "YXZ"); }
+  function aim(t) { const a = orbit + (calm.matches ? 0 : Math.sin(t * .21) * ("intro" in document.body.dataset ? .06 : .022) + px * .03), j = shake * .16; cam.position.set(window.Rig.pan + Math.sin(a) * view.d * Math.cos(view.e) + (Math.random() - .5) * j, Math.sin(view.e) * view.d + (Math.random() - .5) * j, Math.cos(a) * view.d * Math.cos(view.e)); cam.rotation.set(-view.pitch, a, 0, "YXZ"); }
 
   // ---------- Final picture: depth blur, glow, color ----------
   gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFSoftShadowMap; gl.toneMapping = T.NoToneMapping;
@@ -224,14 +224,26 @@ if (gl) {
       for(int i=1;i<=22;i++){ float f=float(i), a=f*2.39996, r=sqrt(f/22.); vec2 o=vec2(cos(a),sin(a))*r; vec2 p=v+o*px*9.*max(c0,.02); vec3 s=min(texture2D(tC,p).rgb,vec3(6.)); float w=smoothstep(-.02,.12,coc(z(p))-c0*r*.55)*step(.02,c0); sum+=s*w; wt+=w; vec3 g=min(texture2D(tC,v+o*px*34.).rgb,vec3(5.)); glow+=max(g-.86,0.)*(1.15-r); }
       vec3 k=sum/wt+glow/22.*.95; k*=1.02; k=(k*(2.51*k*.62+.03))/(k*(2.43*k*.62+.59)+.14)*1.08; k=mix(vec3(dot(k,vec3(.3,.59,.11))),k,1.12); vec2 q=v-.5; k*=1.-dot(q,q)*.5; k=clamp(k,0.,1.); gl_FragColor=vec4(mix(k*12.92,1.055*pow(k,vec3(1./2.4))-.055,step(.0031308,k)),1.); }`});
   const quad = new T.Scene(); quad.add(Object.assign(new T.Mesh(new T.PlaneGeometry(2, 2), post), {frustumCulled: false})); const flatCam = new T.Camera();
-  function resize() { gl.setPixelRatio(ratio); gl.setSize(view.W, view.H, false); target.setSize(view.W * ratio | 0, view.H * ratio | 0); const s = view.H / 560; post.uniforms.px.value.set(s / view.W, s / view.H); }
+  const sharp = () => Math.min(ratio, Math.sqrt(2.4e6 / (view.W * view.H || 1))); // caps the pixels drawn on the full-screen title
+  function resize() { const r = sharp(); gl.setPixelRatio(r); gl.setSize(view.W, view.H, false); target.setSize(view.W * r | 0, view.H * r | 0); const s = view.H / 560; post.uniforms.px.value.set(s / view.W, s / view.H); }
 
   let sky3 = null, wet = 0, sea = null; // current challenge, and how high its water has risen
   let shown = "", visible = true, last = 0, slow = 0, frames = 0, dirty = true;
-  function set(id) {
-    if (!ARENA[id] || id === shown) return; shown = id; const old = S;
-    S = {scene: new T.Scene(), cards: {}}; seed = 1234 + id.length * 77; ARENA[id](); flushCards(); S.scene.add(...casters.map(c => c.m)); orbit = calm.matches ? 0 : .2; dirty = true;
-    if (old) old.scene.traverse(o => { if (casters.some(c => c.m === o)) return; o.geometry?.dispose(); for (const m of [].concat(o.material || [])) m.dispose(); });
+  // Crossfade: the old arena keeps moving on a second canvas while it fades out over the new one
+  const veil = document.createElement("canvas"), veilCtx = veil.getContext("2d"); veil.id = "veil"; veil.hidden = true; canvas.after(veil); let fading = null;
+  const dispose = old => old.scene.traverse(o => { if (casters.some(c => c.m === o)) return; if (o.isLight) o.dispose?.(); o.geometry?.dispose(); for (const m of [].concat(o.material || [])) m.dispose(); });
+  const render = s => { gl.setRenderTarget(target); gl.render(s.scene, cam); gl.setRenderTarget(null); gl.render(quad, flatCam); };
+  function endFade() { if (!fading) return; dispose(fading.old); fading = null; veil.hidden = true; }
+  function veilFrame(now) {
+    if (fading.n++ < 3) fading.t0 = now; const k = (now - fading.t0) / fading.ms; if (k >= 1) return endFade(); // the first frames load the new arena, so the fade waits for them
+    if (veil.width !== canvas.width || veil.height !== canvas.height) { veil.width = canvas.width; veil.height = canvas.height; }
+    const next = S; S = fading.old; S.tick?.(time.value); render(S); S = next; veilCtx.drawImage(canvas, 0, 0); veil.style.opacity = 1 - k * k * (3 - 2 * k); veil.hidden = false;
+  }
+  function set(id, fade = 0) {
+    if (!ARENA[id] || id === shown) return; shown = id; endFade(); const old = S; fade = old && !calm.matches ? fade : 0;
+    S = {scene: new T.Scene(), cards: {}}; seed = 1234 + id.length * 77; ARENA[id](); flushCards(); S.scene.add(...casters.map(c => c.m)); if (!fade) orbit = calm.matches ? 0 : .2; dirty = true;
+    if (fade) { fading = {old, ms: fade, t0: 0, n: 0}; return; }
+    if (old) dispose(old);
     canvas.classList.remove("in"); void canvas.offsetWidth; canvas.classList.add("in");
   }
   function frame(now) {
@@ -239,13 +251,13 @@ if (gl) {
     time.value += calm.matches ? 0 : dt; orbit *= Math.exp(-dt * 1.9); shake *= Math.exp(-dt * 7); measure(); if (!view.W) return; aim(time.value); updateCasters(); S.tick?.(time.value);
     const k = 1 - Math.exp(-dt * 1.6); post.uniforms.heat.value += ((sky3 === "heat" || sky3 === "drought" ? 1 : 0) - post.uniforms.heat.value) * k; if (sky3 === "quake") shake = Math.max(shake, .7);
     wet += ((sky3 === "flood" ? 1 : 0) - wet) * k; if (wet > .01) { if (!sea || sea.parent !== S.scene) sea = water(0, "#1a6288", "#4fb0cc", "#dff6ff", "#6fa9b8", 18, 60); sea.visible = true; sea.position.y = -1.3 + wet * 2; } else if (sea) sea.visible = false;
-    post.uniforms.nf.value.set(cam.near, cam.far); post.uniforms.focus.value = view.d; gl.setRenderTarget(target); gl.render(S.scene, cam); gl.setRenderTarget(null); gl.render(quad, flatCam);
+    post.uniforms.nf.value.set(cam.near, cam.far); post.uniforms.focus.value = view.d; if (fading) veilFrame(now); render(S);
     // Slow device: draw fewer pixels
-    if (++frames > 20) { slow = slow * .95 + dt * .05; if (slow > .034 && ratio > .65 && frames > 80) { ratio *= .8; frames = 21; slow = .02; resize(); } }
+    if (!fading && ++frames > 20) { slow = slow * .95 + dt * .05; if (slow > .034 && ratio > .65 && frames > 80) { ratio = sharp() * .8; frames = 21; slow = .02; resize(); } }
   }
   new IntersectionObserver(e => visible = e[0].isIntersecting).observe(stage); new ResizeObserver(() => dirty = true).observe(stage);
   stage.addEventListener("pointermove", e => px = e.clientX / innerWidth - .5);
   canvas.addEventListener("webglcontextlost", () => canvas.remove());
-  window.World = {set, shake: v => shake = v, weather: v => sky3 = v, info: () => ({ratio, calls: gl.info.render.calls, tris: gl.info.render.triangles, slow})};
+  window.World = {set, shake: v => shake = v, weather: v => sky3 = v, info: () => ({shown, fading: !!fading, memory: {...gl.info.memory}, ratio, calls: gl.info.render.calls, tris: gl.info.render.triangles, slow})};
   set(stage.dataset.arena || "savanna"); requestAnimationFrame(frame);
 }

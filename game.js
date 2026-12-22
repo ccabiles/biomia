@@ -4,6 +4,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const art = c => `creatures/${c.id}.webp`, other = s => s === "L" ? "R" : "L", out = s => s === "L" ? -1 : 1;
 const state = {L: "albert", R: "bluffy", arena: "savanna", slot: "L"};
 const PACE = {normal: .74, double: 1.5}; // battle speed; lower is slower
+let intro = false; // true while the title screen is up
 let run = 0, speed = PACE.normal, skipping = false, wakers = new Set();
 
 // ---- Remember the matchup in the address, so a battle can be shared as a link ----
@@ -77,7 +78,7 @@ function draw() {
   $("arenas").innerHTML = ARENAS.map(a => `<button type="button" data-arena="${a.id}" aria-pressed="${a.id === state.arena}">${a.name}</button>`).join("");
   document.querySelectorAll("#roster button, #map button").forEach(b => { const on = [state.L, state.R].includes(b.dataset.id); b.classList.toggle("picked", on); b.setAttribute("aria-pressed", on); b.dataset.pick = state.L === b.dataset.id ? "Left" : state.R === b.dataset.id ? "Right" : ""; });
   $("hint").textContent = `Choosing the ${state.slot === "L" ? "left" : "right"} fighter`;
-  if (location.hash.slice(1) !== hash()) try { history.replaceState(null, "", "#" + hash()); } catch {}
+  if (!intro && location.hash.slice(1) !== hash()) try { history.replaceState(null, "", "#" + hash()); } catch {}
   for (const s of ["L", "R"]) if (!$("card" + s).hidden) fillCard(s);
 }
 function setHP(s, v) {
@@ -266,16 +267,16 @@ async function challenge(hit, id) {
 let verdict = null;
 // A button in the style of the logo, like Battle: gold letters on a blue plate with a leaf
 function logoButton(b, emoji, word) {
-  const n = word.length, W = 150 + n * 37, mid = (n - 1) / 2, each = f => [...word].map((_, i) => f((i - mid) / mid)).join(" ");
+  const n = word.length, id = b.id + "Word", clip = b.id + "Clip", W = (emoji ? 150 : 96) + n * 37, mid = (n - 1) / 2, each = f => [...word].map((_, i) => f((i - mid) / mid)).join(" ");
   const drop = [...word].map((_, i) => { const y = k => 9 * ((k - mid) / mid) ** 2; return (i ? y(i) - y(i - 1) : y(0)).toFixed(1); }).join(" ");
-  const text = `x="${W / 2 + 34}" y="86" dy="${drop}" rotate="${each(k => (k * 6).toFixed(1))}" text-anchor="middle"`, plate = `M30 20Q${W / 2} 4 ${W - 30} 20Q${W - 9} 24 ${W - 8} 44L${W - 12} 88Q${W - 14} 104 ${W - 34} 107Q${W / 2} 120 34 107Q14 104 12 88L8 44Q9 24 30 20Z`;
+  const text = `x="${W / 2 + (emoji ? 34 : -4)}" y="86" dy="${drop}" rotate="${each(k => (k * 6).toFixed(1))}" text-anchor="middle"`, plate = `M30 20Q${W / 2} 4 ${W - 30} 20Q${W - 9} 24 ${W - 8} 44L${W - 12} 88Q${W - 14} 104 ${W - 34} 107Q${W / 2} 120 34 107Q14 104 12 88L8 44Q9 24 30 20Z`;
   b.setAttribute("aria-label", word);
-  b.innerHTML = `<svg viewBox="0 0 ${W} 124" aria-hidden="true"><defs><text id="agWord" ${text}>${word}</text><clipPath id="agClip"><text ${text}>${word}</text></clipPath></defs>
+  b.innerHTML = `<svg viewBox="0 0 ${W} 124" aria-hidden="true"><defs><text id="${id}" ${text}>${word}</text><clipPath id="${clip}"><text ${text}>${word}</text></clipPath></defs>
     <path d="${plate}" transform="translate(0 7)" fill="#020c3f"/><path d="${plate}" fill="url(#goBlue)" stroke="url(#goRim)" stroke-width="7"/>
     <path d="M31 28Q${W / 2} 13 ${W - 31} 28Q${W - 19} 31 ${W - 18} 43Q${W / 2} 25 18 43Q19 31 31 28Z" fill="#fff" opacity=".22"/>
-    <use href="#agWord" y="5" fill="#010a3c" stroke="#010a3c" stroke-width="16"/><use href="#agWord" fill="#05197a" stroke="#05197a" stroke-width="12"/><use href="#agWord" x="1.5" y="3" fill="#f55c00" stroke="#f55c00" stroke-width="2"/><use href="#agWord" x="-1" y="-1.8" fill="#fff" stroke="#fff" stroke-width="2"/><use href="#agWord" fill="url(#goGold)"/>
-    <g clip-path="url(#agClip)"><rect class="shine" x="-70" width="60" height="124" fill="url(#goShine)"/></g>
-    <text class="emoji" x="52" y="84" text-anchor="middle" transform="rotate(-8 52 66)">${emoji}</text><use href="#goLeafShape" transform="translate(${W - 52} 40) scale(.9)"/></svg>`;
+    <use href="#${id}" y="5" fill="#010a3c" stroke="#010a3c" stroke-width="16"/><use href="#${id}" fill="#05197a" stroke="#05197a" stroke-width="12"/><use href="#${id}" x="1.5" y="3" fill="#f55c00" stroke="#f55c00" stroke-width="2"/><use href="#${id}" x="-1" y="-1.8" fill="#fff" stroke="#fff" stroke-width="2"/><use href="#${id}" fill="url(#goGold)"/>
+    <g clip-path="url(#${clip})"><rect class="shine" x="-70" width="60" height="124" fill="url(#goShine)"/></g>
+    ${emoji && `<text class="emoji" x="52" y="84" text-anchor="middle" transform="rotate(-8 52 66)">${emoji}</text>`}<use href="#goLeafShape" transform="translate(${W - 52} 40) scale(.9)"/></svg>`;
 }
 const chip = () => $("chip").lastElementChild.textContent = Score.streak ? `Streak ${Score.streak}: ${Score.score}` : "Badges";
 function ask() {
@@ -525,6 +526,28 @@ flow.addEventListener("click", e => { if (dragged) return; const i = slides.inde
 $("big").addEventListener("click", () => $("big").close());
 $("gPick").addEventListener("click", e => { const s = e.target.dataset.side, id = CREATURES[mid % N].id; if (!s) return; if (state[other(s)] === id) state[other(s)] = state[s]; state[s] = id; state.slot = other(s); draw(); Sound.click(); Sound.cry(id); scrollTo({top: 0, behavior: calm.matches ? "auto" : "smooth"}); });
 
-addEventListener("hashchange", () => { if (location.hash.slice(1) !== hash() && readHash()) setup(); });
-readHash(); draw(); chip();
+// ---- Title screen: the logo over the 3D arenas, which fade into one another ----
+// Links to a matchup skip it. Start opens the arena that is showing.
+const TITLE = {order: ["desert", "marine", "rainforest", "arctic", "savanna", "mangrove", "tundra", "boreal"], hold: 5200, fade: 2200}; // ms each arena stays, and how long a crossfade takes
+let titleTimer = 0;
+function titleArena(id) {
+  state.arena = id; stage.dataset.arena = id; FX.setAir(id); window.World?.set(id, TITLE.fade);
+  const old = [...$("scene").children]; $("scene").insertAdjacentHTML("beforeend", `<svg viewBox="0 0 1600 800" preserveAspectRatio="xMidYMax slice">${SCENES[id]}</svg>`); setTimeout(() => intro && old.forEach(e => e.remove()), TITLE.fade);
+}
+function openTitle() {
+  intro = true; document.body.dataset.intro = ""; logoButton($("start"), "", "Start"); titleArena(TITLE.order[Math.random() * 8 | 0]);
+  setTimeout(() => window.World || stage.classList.add("flat"), 3500); // no 3D here: show the drawn arenas instead
+  if (!calm.matches) titleTimer = setInterval(() => document.hidden || titleArena(TITLE.order[(TITLE.order.indexOf(state.arena) + 1) % 8]), TITLE.hold + TITLE.fade);
+}
+function closeTitle() {
+  if (!intro) return; intro = false; clearInterval(titleTimer); Sound.click();
+  const open = () => { delete document.body.dataset.intro; stage.classList.remove("flat"); scrollTo(0, 0); draw(); $("go").focus({preventScroll: true}); };
+  document.startViewTransition && !calm.matches ? document.startViewTransition(open) : open();
+}
+$("start").addEventListener("click", closeTitle);
+addEventListener("keydown", e => { if (intro && !e.repeat && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); closeTitle(); } });
+
+addEventListener("hashchange", () => { if (location.hash.slice(1) !== hash() && readHash()) intro ? closeTitle() : setup(); });
+if (readHash()) { delete document.body.dataset.intro; draw(); } else openTitle();
+chip();
 }

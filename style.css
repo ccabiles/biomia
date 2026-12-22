@@ -19,6 +19,16 @@ button:hover{background:#0005}
 #scene svg{animation:fade .5s}
 #stage.shake #scene{animation:shake .3s}
 #fx{pointer-events:none;z-index:3}
+#veil{position:absolute;inset:0;z-index:1;width:100%;height:100%}
+/* Title screen: the arena fills the window and everything else waits */
+#title{display:none}
+[data-intro]{overflow:hidden}[data-intro] #stage::after{display:none}[data-intro] #stage{position:fixed;inset:0;z-index:30;height:auto;background:#0b1f5c}
+[data-intro] main>:not(#stage),[data-intro] #stage>:not(#scene,#world,#veil,#fx,#title,#paints){visibility:hidden!important}
+[data-intro] #stage:not(.flat) #scene{visibility:hidden}[data-intro] #scene svg{animation-duration:2.2s}
+[data-intro] #title{position:absolute;inset:0;z-index:6;display:grid;place-content:center;justify-items:center;gap:clamp(20px,5vh,48px);padding-bottom:4vh;background:radial-gradient(closest-side,#04103f66,transparent)}
+#title img{width:min(84vw,96vh,660px);height:auto;filter:drop-shadow(0 14px 18px #0008);animation:land .8s cubic-bezier(.2,1.5,.4,1) both,float 5s .8s ease-in-out infinite}
+@keyframes land{from{opacity:0;transform:translateY(-70px) scale(.7)}}@keyframes float{50%{transform:translateY(-10px)}}
+#start{width:clamp(150px,17vw,210px);padding:0;background:none;border-radius:26px;filter:drop-shadow(0 6px 8px #0007);transition:transform .16s,filter .16s;animation:land .5s .55s ease-out both}
 #world{opacity:0;z-index:1}#world.in{opacity:1;animation:fade .6s}
 #stage::after{content:"";position:absolute;z-index:1;left:0;right:0;bottom:0;height:34px;background:linear-gradient(transparent,var(--ground));pointer-events:none}
 #logo{position:absolute;z-index:6;top:14px;left:50%;translate:-50%;width:clamp(120px,17vw,220px);padding:0;background:none;border-radius:16px;transition:scale .15s}
@@ -60,15 +70,15 @@ button:hover{background:#0005}
 [data-phase=fight] .fighter{pointer-events:none}
 [data-phase=fight] .fighter.on::before,[data-phase=result] .fighter.on::before{background:radial-gradient(closest-side,#0007,transparent);box-shadow:none}
 #go{position:absolute;z-index:5;left:50%;bottom:20px;translate:-50%;width:clamp(112px,12.5vw,150px);padding:0;background:none;border-radius:26px;transition:transform .16s,filter .16s;filter:drop-shadow(0 5px 7px #0006)}
-#go svg,#again svg{display:block;width:100%;height:auto;overflow:visible;font:96px "Lilita One",Impact,sans-serif;stroke-linejoin:round}
-#again svg{font-size:78px}#again .emoji{font-size:62px}.shine{transform:skewX(-18deg);animation:shine 4.5s 1.5s ease-in-out infinite}@keyframes shine{0%{transform:skewX(-18deg)}22%,100%{transform:translateX(700px) skewX(-18deg)}}
+#go svg,#again svg,#start svg{display:block;width:100%;height:auto;overflow:visible;font:96px "Lilita One",Impact,sans-serif;stroke-linejoin:round}
+#again svg,#start svg{font-size:78px}#again .emoji{font-size:62px}.shine{transform:skewX(-18deg);animation:shine 4.5s 1.5s ease-in-out infinite}@keyframes shine{0%{transform:skewX(-18deg)}22%,100%{transform:translateX(700px) skewX(-18deg)}}
 #next{position:absolute;z-index:5;left:50%;bottom:20px;translate:-50%;display:grid;gap:14px;justify-items:stretch}
 #next button{white-space:nowrap}
 #paints{position:absolute}#again{width:clamp(126px,13.5vw,164px);min-height:44px;display:grid;align-items:center;justify-self:center;padding:0;background:none;border-radius:24px;transition:transform .16s,filter .16s;filter:drop-shadow(0 5px 7px #0006)}
 #replay{background:#fff;color:var(--ink);min-height:44px;box-shadow:0 4px 0 #0005}#replay:hover{background:#e4e9f5}
 [data-phase]:not([data-phase=result]) #next{display:none}
-#go:hover,#again:hover{background:none;transform:scale(1.07) rotate(-1.5deg);filter:brightness(1.1) drop-shadow(0 0 12px #ffd21fcc)}
-#go:active,#again:active{transform:translateY(4px) scale(.97);filter:brightness(.95)}
+#go:hover,#again:hover,#start:hover{background:none;transform:scale(1.07) rotate(-1.5deg);filter:brightness(1.1) drop-shadow(0 0 12px #ffd21fcc)}
+#go:active,#again:active,#start:active{transform:translateY(4px) scale(.97);filter:brightness(.95)}
 #call{position:absolute;z-index:5;left:50%;translate:-50%;top:clamp(108px,17vh,150px);max-width:90%;width:max-content;text-align:center;font-size:clamp(22px,3.4vw,42px);color:#fff;-webkit-text-stroke:7px var(--ink);paint-order:stroke fill}
 #call.pop{animation:pop .3s}
 .num{position:absolute;z-index:5;translate:-50%;font:400 clamp(30px,4vw,52px)/1 "Lilita One",Impact,sans-serif;color:#fff;-webkit-text-stroke:7px #c3201a;paint-order:stroke fill;pointer-events:none;animation:num .9s forwards}
