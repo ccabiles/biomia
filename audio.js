@@ -192,7 +192,7 @@ const Sound = (() => {
     if (!CRY[id]) { const t = asked + delay; for (let i = 0; i < 5; i++) tone(t + i * .035, 150 + i * 14, 90, .05, .16, "square", {lp: [900, 300]}); noise(t, 2600, 1400, .28, .12, "bandpass", {q: .7}); } // plants also creak and rustle
   }
   const cry = (id, hurt) => vocal(id, hurt ? "grunt" : "hya", hurt ? 1.25 : .8);
-  const yell = id => { vocal(id, "yell", 1.35); if (ctx && on.music) { ramp(musicBus, VOL.music * .3, .05); setTimeout(() => on.music && ramp(musicBus, VOL.music, .8), 1500); } };
+  const yell = id => { vocal(id, "yell", 1.35); if (ctx && on.music) { ramp(musicBus, VOL.music * .1, .05); setTimeout(() => on.music && ramp(musicBus, VOL.music, .8), 2900); } }; // the music drops away for the slow-motion fall
   const loadVoices = id => { if (!ctx) return; const [set] = voiceOf(id); for (const k in KINDS) for (let n = 1; n <= KINDS[k]; n++) load(`${k}-${set}${n}`); };
 
   // ---- Blows ----
@@ -215,7 +215,7 @@ const Sound = (() => {
     body(tags)(t + .008, p);
     if (big) { noise(t + .05, 1300, 90, .5, .75, "lowpass", {bus}); noise(t + .075, 3200 * p, 900, .09, .9, "bandpass", {bus, a: .001}); } // second crack, then rumble
     if (ko) { tone(t + .05, 210, 24, 1.5, .55, "sine", {a: .005}); noise(t + .05, 2600, 60, 1.5, .5, "lowpass", {bus}); tone(t + .05, 880, 70, 1.1, .22, "sawtooth", {lp: [3000, 200], vib: [9, 25]}); }
-    if (big && on.music) { ramp(musicBus, VOL.music * .3, .03); setTimeout(() => on.music && ctx && ramp(musicBus, VOL.music, .4), ko ? 700 : 220); } // the music ducks so the blow stands out
+    if (big && on.music) { ramp(musicBus, VOL.music * .3, .03); if (!ko) setTimeout(() => on.music && ctx && ramp(musicBus, VOL.music, .4), 220); } // the music ducks so the blow stands out
   }
   const whoosh = (t, d = .3, g = .3) => noise(t, 400, 2600, d, g, "bandpass", {q: 1.4, a: d * .5}), many = (n, gap, fn) => { for (let i = 0; i < n; i++) fn(i * gap, i); };
   const POWER = {
@@ -260,6 +260,8 @@ const Sound = (() => {
   const weather = kind => { if (!ready()) return; const t = ctx.currentTime + .02; for (let i = 0; i < 4; i++) tone(t + i * .16, i % 2 ? 660 : 880, i % 2 ? 660 : 880, .12, .2, "square", {lp: [1800, 1500]}); WEATHER[kind](t + .5); };
   const step1 = () => { if (!ready()) return; const t = ctx.currentTime; tone(t, 120, 60, .07, .3); noise(t, 900, 300, .06, .2, "lowpass"); };
   const swish = () => ready() && whoosh(ctx.currentTime, .22, .22);
+  // A knocked-out creature hitting the ground; v is 1 for the landing, less for each bounce
+  const thud = v => { if (!ready()) return; const t = ctx.currentTime; tone(t, 120, 30, .34, .8 * v); noise(t, 700, 130, .2, .5 * v, "lowpass"); noise(t + .02, 2400, 900, .16, .1 * v); };
   // Beaming in: power-up hum, falling zap, thud, then a quick digital sparkle
   const enter = () => {
     if (!ready()) return; const t = ctx.currentTime, l = t + .46;
@@ -281,7 +283,7 @@ const Sound = (() => {
   document.addEventListener("visibilitychange", () => ctx && (document.hidden ? ctx.suspend() : ctx.resume()));
   for (const e of ["pointerup", "keydown", "click"]) addEventListener(e, init, true);
   return {
-    on, cry, yell, loadVoices, hit, power, swish, footstep: step1, weather, click, enter, coin, miss, beep, fanfare, say, preload: k => ctx && load(k),
+    on, cry, yell, loadVoices, hit, power, swish, footstep: step1, weather, click, enter, thud, coin, miss, beep, fanfare, say, preload: k => ctx && load(k),
     setArena(a) { if (a !== arena) { arena = a; step = 0; if (ctx) wet.gain.setTargetAtTime(SONGS[a].room, ctx.currentTime, .1); } }, setFight(f) { if (f && !fighting) step = 0; fighting = f; danger = false; }, setDanger(d) { danger = d; },
     toggle(k) { on[k] = !on[k]; try { localStorage.setItem("biomia-sound", JSON.stringify(on)); } catch {} if (ctx) ramp(k === "music" ? musicBus : fxBus, on[k] ? VOL[k] : 0, .1); return on[k]; },
     // Used only for checking sound offline

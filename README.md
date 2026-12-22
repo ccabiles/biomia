@@ -13,7 +13,7 @@ It is a plain website with no build step. Open `index.html` through any web serv
 - **Special moves:** edit `attacks.js`
 - **Environmental challenges:** edit `events.js`. `CHALLENGE_CHANCE` sets how often they appear. Add `?challenge=flood` (or `heat`, `drought`, `sand`, `wind`, `storm`, `cold`, `dark`, `salt`, `quake`, `any`) before the `#` in the address to see one every time.
 - **Points and badges:** edit `score.js`. They are saved in each visitor's own browser, not online.
-- **Fight speed:** edit `PACE` in `game.js`. `FREEZE` there sets the pause on big hits.
+- **Fight speed:** edit `PACE` in `game.js`. `FREEZE` there sets the pause on big hits. `KO` sets the slow-motion knockout.
 - **"Why will it win?" answers:** `whyOptions` in `rules.js`
 - **Tournament:** `cup.js`
 - **Music:** the eight themes are `SONGS` in `audio.js`, one character per sixteenth note. Each arena has its own lead and chord instruments (`INST`), drums (`KITS`) and nature sounds (`NATURE`)

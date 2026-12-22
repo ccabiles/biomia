@@ -92,13 +92,15 @@ function say(t, count) { const e = $("call"); e.textContent = t; e.className = c
 const tell = t => { if (!skipping) $("story").textContent = t; };
 
 // ---- Time: every wait obeys the speed and skip buttons ----
+let slow = 1, fallen = null; // slow motion for the final blow, and the fall it causes
 const live = new Set(); let frozen = 0, paused = [];
 const wait = ms => skipping ? Promise.resolve() : new Promise(r => {
-  const now = performance.now(), w = {end: now + ms / speed + Math.max(0, frozen - now), done() { clearTimeout(w.t); wakers.delete(w.done); live.delete(w); r(); }};
+  const now = performance.now(), w = {end: now + ms / (speed * slow) + Math.max(0, frozen - now), done() { clearTimeout(w.t); wakers.delete(w.done); live.delete(w); r(); }};
   w.t = setTimeout(w.done, w.end - now); wakers.add(w.done); live.add(w);
 });
 // Freeze-frame: movement, particles and every pending wait stop together for a moment, then carry on.
 const FREEZE = {special: 130, ko: 280}; // milliseconds
+const KO = {ms: 2800, slow: .38}; // how long the final fall takes, and how slowly everything else moves meanwhile
 function freeze(ms, p) {
   if (skipping || calm.matches) return; ms /= Math.max(1, speed);
   const now = performance.now(); frozen = now + ms; FX.hold(ms, p.x, p.y, Math.max(p.w, p.h) * .62);
@@ -121,7 +123,7 @@ function context(s, turn) {
   const play = (el, list, ms, easing, dist, h) => {
     if (skipping || calm.matches) return;
     el.getAnimations().forEach(a => a.cancel());
-    const a = el.animate(frames(list, dist, d, h), {duration: ms / speed, fill: "forwards", easing}); if (performance.now() < frozen) { a.pause(); paused.push(a); }
+    const a = el.animate(frames(list, dist, d, h), {duration: ms / (speed * slow), fill: "forwards", easing}); if (performance.now() < frozen) { a.pause(); paused.push(a); }
   };
   return {
     A, B, D, d, el: $("f" + s), up: -Math.PI / 2, aim: d > 0 ? 0 : Math.PI, wait, after,
@@ -139,8 +141,11 @@ function context(s, turn) {
       const n = document.createElement("div"); n.className = "num" + (turn.strong > 1.1 ? " strong" : turn.strong < .9 ? " weak" : ""); n.textContent = `-${turn.damage}`; n.style.left = B.x + "px"; n.style.top = Math.max(150, B.top) + "px"; n.style.animationDuration = 1.1 / speed + "s"; stage.append(n); setTimeout(() => n.remove(), 1100 / speed);
       if (turn.note) tell(turn.note);
       if (turn.special) { window.World?.shake(1); stage.classList.remove("shake"); void stage.offsetWidth; stage.classList.add("shake"); }
+      if (!turn.left) { // final blow: everything drops into slow motion while the loser flies, lands and bounces
+        slow = KO.slow; FX.setSpeed(speed * slow); fallen = topple(foe, KO.ms / Math.max(1, speed)); freeze(FREEZE.ko, B); return wait(900);
+      }
       const rest = react(turn.def, (l, ms) => { play(fmv, l, ms, "ease-out", Math.min(D, stage.clientWidth * .5), B.h); return wait(ms); }, turn, lift, far, B);
-      if (turn.special || !turn.left) freeze(turn.left ? FREEZE.special : FREEZE.ko, B);
+      if (turn.special) freeze(FREEZE.special, B);
       return rest;
     }
   };
@@ -258,7 +263,7 @@ function openBadges() { Score.badges($("badges")); if (!$("badges").open) $("bad
 let struckBy = null, yelled = false;
 async function start(replay, guess, why) {
   struckBy = replay === true ? struckBy : rollChallenge(state.arena);
-  const id = ++run; skipping = false; wakers.forEach(f => f());
+  const id = ++run; skipping = false; slow = 1; fallen = null; wakers.forEach(f => f());
   closeCards(); calmDown(); state.slot = ""; draw(); FX.clear(); FX.setSpeed(speed); phase("fight"); scrollTo({top: 0, behavior: calm.matches ? "auto" : "smooth"});
   const L = byId[state.L], R = byId[state.R], result = battle(L, R, state.arena, struckBy);
   verdict = Score.settle(guess, result, state.arena, why); if (replay !== true) Cup.record(result, guess);
@@ -285,38 +290,59 @@ async function start(replay, guess, why) {
     await wait(t.special ? 620 : 300); el.style.zIndex = ""; if (id !== run) return;
     if (t.left) { await travel({L: 0, R: 0}, 520); if (id !== run) return; }
   }
+  if (fallen && !skipping) { await fallen; if (id !== run) return; }
   finish(result, id);
 }
 
-// Knocked flat: tips over and comes to rest on its side, touching the ground, until the next battle.
+// Knocked out: launched into the air, tumbles, bounces twice and comes to rest on the ground until the next battle.
 // Distances are in percent of the creature's box, so it stays put when the arena changes size.
-function topple(s, d) {
-  const f = $("f" + s), img = f.querySelector("img"), nw = img.naturalWidth || 1, nh = img.naturalHeight || 1, k = 1 / Math.max(nw, nh), w = nw * k, h = nh * k;
+// Resolves when it has come to rest. With no time given, it is simply laid down.
+const HOPS = [[0, .48, .36], [.48, .78, .19], [.78, .94, .065]]; // [start, end, height] of the flight and each bounce
+function topple(s, ms = 0) {
+  const f = $("f" + s), el = f.firstElementChild, img = f.querySelector("img"), d = out(s), nw = img.naturalWidth || 1, nh = img.naturalHeight || 1, k = 1 / Math.max(nw, nh), w = nw * k, h = nh * k;
   // Tall creatures end up on their side. Wide ones would look upright that way, so they roll onto their back.
-  const deg = (nw / nh > 1.095 ? 172 : 102) * d, a = deg * Math.PI / 180, z = .88, top = .38 - h; // the box turns around a point 62% of the way down
-  // Find where the turned artwork really ends, so it rests on the ground instead of hovering
+  const end = (nw / nh > 1.095 ? 172 : 102) * d, top = .38 - h; // the box turns around a point 62% of the way down
+  // Read the artwork's real outline, so it touches the ground exactly at every angle instead of hovering
   let pts = [[-w / 2, top], [w / 2, top], [-w / 2, .38], [w / 2, .38]];
   try {
     const n = 48, c = document.createElement("canvas"); c.width = c.height = n; const g = c.getContext("2d"); if (f.classList.contains("flip")) { g.translate(n, 0); g.scale(-1, 1); } g.drawImage(img, 0, 0, n, n);
     const px = g.getImageData(0, 0, n, n).data, solid = []; for (let i = 0; i < n * n; i++) if (px[i * 4 + 3] > 140) solid.push([((i % n + .5) / n - .5) * w, top + ((i / n | 0) + .5) / n * h]); if (solid.length) pts = solid;
   } catch {}
-  const xs = pts.map(p => (p[0] * Math.cos(a) - p[1] * Math.sin(a)) * z), ys = pts.map(p => (p[0] * Math.sin(a) + p[1] * Math.cos(a)) * z);
-  const x = -(Math.min(...xs) + Math.max(...xs)) / 2, y = .38 - Math.max(...ys);
-  const at = (offset, m, up, r, sc, easing = "ease-in") => ({offset, easing, transform: `translate(${(x * m * 100).toFixed(2)}%,${((y * m - up) * 100).toFixed(2)}%) rotate(${(deg * r).toFixed(1)}deg) scale(${sc})`});
-  const o = {duration: calm.matches ? 1 : 1000, fill: "forwards"}, el = f.firstElementChild;
-  el.animate([at(0, 0, 0, 0, 1, "ease-out"), at(.3, .3, .14, .3, .97), at(.68, 1, 0, 1, z, "ease-out"), at(.82, 1, .05, .95, z), at(1, 1, 0, 1, z)], o);
+  const lie = (deg, z, up, push, squash) => {
+    const a = deg * Math.PI / 180, C = Math.cos(a), N = Math.sin(a); let l = 9, r = -9, low = -9;
+    for (const [px, py] of pts) { const x = (px * C - py * N) * z, y = (px * N + py * C) * z; if (x < l) l = x; if (x > r) r = x; if (y > low) low = y; }
+    return `translate(${((push - (l + r) / 2) * 100).toFixed(2)}%,${((.38 - low * (1 - squash) - up) * 100).toFixed(2)}%) scale(${1 + squash * .7},${1 - squash}) rotate(${deg.toFixed(1)}deg) scale(${z})`;
+  };
+  const list = [];
+  for (let i = 0; i <= 56; i++) {
+    const t = i / 56, hop = HOPS.find(([a, b]) => t >= a && t < b), q = hop ? (t - hop[0]) / (hop[1] - hop[0]) : 0, up = hop ? 4 * q * (1 - q) * hop[2] : 0;
+    // Most of the turn happens in the first flight, then it rocks slightly with each bounce
+    const turn = t < .48 ? .93 * (t / .48) : t < .78 ? .93 + .11 * ((t - .48) / .3) : 1.04 - .04 * Math.min(1, (t - .78) / .15);
+    const dent = HOPS.reduce((m, [, b, H]) => Math.max(m, (1 - Math.abs(t - b) / .035) * H * .5), 0);
+    list.push({transform: lie(end * turn, 1 - .12 * Math.min(1, t * 2), up, d * .14 * Math.min(1, t / .78), dent)});
+  }
+  el.getAnimations().forEach(a => a.cancel());
+  const time = calm.matches ? 0 : ms; el.animate(time ? list : list.slice(-1).concat(list.slice(-1)), {duration: time || 1, fill: "forwards", id: "fall"});
+  if (!time) return Promise.resolve();
+  const id = run, unit = time * speed * slow; // wait() divides by these again
+  HOPS.forEach(([, b, H], n) => wait(unit * b).then(() => {
+    if (id !== run || skipping) return; const p = place(s); Sound.thud(1 - n * .32);
+    FX.emit("dust", p.x, p.floor - 6, 22 - n * 7, {a: -Math.PI / 2, spread: 2.9, v: [90, 330 - n * 80], g: 120, s: [5, 12 - n * 2], life: [.4, .9], c: ["#ffffff99", "#e9cfa0bb"]});
+    if (n === 0) { window.World?.shake(1); stage.classList.remove("shake"); void stage.offsetWidth; stage.classList.add("shake"); }
+  }));
+  return wait(unit);
 }
 
 async function finish(res, id) {
-  const w = res.winner === byId[state.L] ? "L" : "R", l = other(w), d = -out(w);
-  if (skipping) { Rig.off.L = Rig.off.R = 0; pose(); }
+  const w = res.winner === byId[state.L] ? "L" : "R", l = other(w);
+  const rushed = skipping; if (rushed) { Rig.off.L = Rig.off.R = 0; pose(); }
   FX.setSpeed(1); skipping = false; document.querySelectorAll(".num").forEach(n => n.remove());
   const lose = $("f" + l), mv = lose.firstElementChild, win = $("f" + w).firstElementChild;
-  for (const m of [mv, win]) m.getAnimations().forEach(a => a.cancel());
+  win.getAnimations().forEach(a => a.cancel()); slow = 1;
   for (const f of [lose, $("f" + w)]) { f.classList.remove("hurt", "shift"); f.style.zIndex = ""; } face("L"); face("R");
   setHP(l, 0); setHP(w, res.left);
   lose.classList.add("out"); const lag = yelled ? 250 : 900; if (!yelled) Sound.yell(res.loser.id); // let the scream be heard before the fanfare
-  topple(l, d);
+  if (rushed || !fallen) topple(l); // skipped: just lay it down
   say(`${res.winner.name} wins!`); tell(`${res.loser.name} is out of energy`); setTimeout(() => id === run && Sound.fanfare(), lag); setTimeout(() => id === run && Sound.say(res.winner.id), lag + 650);
   if (!calm.matches) {
     win.animate(frames([[0,0,0,1,1],[0,0,0,1.1,.85],[0,-.28,0,.95,1.08],[0,0,0,1.08,.9],[0,-.18,0,.97,1.05],[0,0,0,1,1]], 1, 1, place(w).h), {duration: 1100, easing: "ease-in-out"});
@@ -333,7 +359,7 @@ async function finish(res, id) {
 }
 
 function calmDown() { FX.setWeather(null); window.World?.weather?.(null); stage.classList.remove("rumble"); }
-function setup() { Cup.leave(); run++; calmDown(); chip(); skipping = true; wakers.forEach(f => f()); skipping = false; FX.clear(); FX.setSpeed(1); document.querySelectorAll(".num").forEach(n => n.remove()); for (const s of ["L", "R"]) $("f" + s).style.zIndex = ""; state.slot = "L"; $("call").textContent = ""; phase("choose"); draw(); }
+function setup() { Cup.leave(); run++; calmDown(); chip(); skipping = true; wakers.forEach(f => f()); skipping = false; slow = 1; fallen = null; FX.clear(); FX.setSpeed(1); document.querySelectorAll(".num").forEach(n => n.remove()); for (const s of ["L", "R"]) $("f" + s).style.zIndex = ""; state.slot = "L"; $("call").textContent = ""; phase("choose"); draw(); }
 
 function leaveBattle() { const back = Cup.playing; setup(); if (back) Cup.open(true); else $("go").focus({preventScroll: true}); }
 
@@ -394,7 +420,7 @@ $("shuffle").addEventListener("click", () => { const pick = l => l[Math.random()
 $("go").addEventListener("click", ask); $("replay").addEventListener("click", () => start(true));
 $("again").addEventListener("click", leaveBattle);
 $("logo").addEventListener("click", () => { closeCards(); setup(); view("grid"); scrollTo({top: 0, behavior: calm.matches ? "auto" : "smooth"}); });
-$("speed").addEventListener("click", e => { const fast = speed === PACE.normal; speed = fast ? PACE.double : PACE.normal; FX.setSpeed(speed); e.target.setAttribute("aria-pressed", fast); e.target.textContent = fast ? "Normal speed" : "Double speed"; });
+$("speed").addEventListener("click", e => { const fast = speed === PACE.normal; speed = fast ? PACE.double : PACE.normal; FX.setSpeed(speed * slow); e.target.setAttribute("aria-pressed", fast); e.target.textContent = fast ? "Normal speed" : "Double speed"; });
 $("skip").addEventListener("click", () => { skipping = true; wakers.forEach(f => f()); FX.clear(); });
 for (const [id, k] of [["music", "music"], ["effects", "fx"]]) { $(id).setAttribute("aria-pressed", Sound.on[k]); $(id).addEventListener("click", () => $(id).setAttribute("aria-pressed", Sound.toggle(k))); }
 // ---- Card gallery ----
