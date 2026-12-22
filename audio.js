@@ -262,6 +262,10 @@ const Sound = (() => {
   const swish = () => ready() && whoosh(ctx.currentTime, .22, .22);
   // A knocked-out creature hitting the ground; v is 1 for the landing, less for each bounce
   const thud = v => { if (!ready()) return; const t = ctx.currentTime; tone(t, 120, 30, .34, .8 * v); noise(t, 700, 130, .2, .5 * v, "lowpass"); noise(t + .02, 2400, 900, .16, .1 * v); };
+  // Defending: a dull shield clang, a bright ringing parry, a quick whoosh aside
+  const block = () => { if (!ready()) return; const t = ctx.currentTime; for (const [f, v] of [[310, .3], [742, .2], [1190, .12]]) tone(t, f, f * .985, .2, v, "triangle"); noise(t, 1800, 900, .07, .3); };
+  const parry = () => { if (!ready()) return; const t = ctx.currentTime; for (const [f, v, d] of [[1244, .28, .7], [1865, .2, .55], [3110, .14, .4], [4980, .07, .25]]) tone(t, f, f * .995, d, v, "sine", {a: .001}); noise(t, 6500, 3000, .06, .45); tone(t, 260, 90, .12, .4); };
+  const dodge = () => { if (!ready()) return; const t = ctx.currentTime; noise(t, 700, 3600, .13, .32, "bandpass", {q: 1.4, a: .03}); noise(t + .11, 3200, 900, .14, .2, "bandpass", {q: 1.4, a: .02}); };
   // Beaming in: power-up hum, falling zap, thud, then a quick digital sparkle
   const enter = () => {
     if (!ready()) return; const t = ctx.currentTime, l = t + .46;
@@ -283,7 +287,7 @@ const Sound = (() => {
   document.addEventListener("visibilitychange", () => ctx && (document.hidden ? ctx.suspend() : ctx.resume()));
   for (const e of ["pointerup", "keydown", "click"]) addEventListener(e, init, true);
   return {
-    on, cry, yell, loadVoices, hit, power, swish, footstep: step1, weather, click, enter, thud, coin, miss, beep, fanfare, say, preload: k => ctx && load(k),
+    on, cry, yell, loadVoices, hit, power, swish, footstep: step1, weather, click, enter, thud, block, parry, dodge, coin, miss, beep, fanfare, say, preload: k => ctx && load(k),
     setArena(a) { if (a !== arena) { arena = a; step = 0; if (ctx) wet.gain.setTargetAtTime(SONGS[a].room, ctx.currentTime, .1); } }, setFight(f) { if (f && !fighting) step = 0; fighting = f; danger = false; }, setDanger(d) { danger = d; },
     toggle(k) { on[k] = !on[k]; try { localStorage.setItem("biomia-sound", JSON.stringify(on)); } catch {} if (ctx) ramp(k === "music" ? musicBus : fxBus, on[k] ? VOL[k] : 0, .1); return on[k]; },
     // Used only for checking sound offline

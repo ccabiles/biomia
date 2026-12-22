@@ -136,6 +136,16 @@ function context(s, turn) {
       const f = $("f" + foe);
       setHP(foe, turn.left);
       if (skipping) return;
+      const shove = (l, ms, easing = "ease-out") => { play(fmv, l, ms, easing, Math.min(D, stage.clientWidth * .5), B.h); return wait(ms); };
+      if (turn.defense === "dodge") { // slips away: nothing lands
+        label("Dodged!", B, "dodge"); tell(turn.why); Sound.dodge(); FX.emit("dust", B.x, B.floor, 12, {a: -Math.PI / 2, spread: 2.4, v: [60, 220], g: 80, c: ["#ffffffaa"]});
+        return shove(turn.def.tags.includes("light") ? [[0,0,0,1,1,1],[.08,-.55,-10,.96,1.05,.8],[.05,-.5,6,1,1,.9],[0,0,0,1,1,1]] : [[0,0,0,1,1,1],[.2,-.3,14,.94,1.07,.7],[.26,0,0,1.1,.9,1],[.26,0,0,1,1,1],[0,0,0,1,1,1]], 760);
+      }
+      if (turn.defense === "parry") { // knocks the special move aside; the strike back follows in start()
+        const x = B.x - d * B.w * .42; label("Parry!", B, "parry"); tell(turn.why); Sound.parry(); FX.ring(x, B.y, B.h * .75, "#8df0ff", 520, 14); FX.emit("star", x, B.y, 22, {v: [160, 520], c: ["#fff", "#8df0ff", "#ffd21f"], s: [4, 10]});
+        const done = shove([[0,0,0,1,1],[-.09,-.03,-14,1.08,.97],[-.05,0,6,1.03,1],[0,0,0,1,1]], 560); freeze(FREEZE.special, {x, y: B.y, w: B.w * .7, h: B.h * .7}); return done;
+      }
+      if (turn.defense === "block" && turn.left) { label("Blocked!", B, "block"); if (!turn.note) tell(turn.why); Sound.block(); }
       Sound.hit(turn.special || !turn.left ? 1 : .5, turn.strong < .9 && turn.left > 0, turn.def.tags, !turn.left); if (turn.left) after(50, () => Sound.cry(turn.def.id, true)); else { yelled = true; setTimeout(() => Sound.yell(turn.def.id), 90); }
       f.classList.add("hurt"); after(130, () => f.classList.remove("hurt"));
       const n = document.createElement("div"); n.className = "num" + (turn.strong > 1.1 ? " strong" : turn.strong < .9 ? " weak" : ""); n.textContent = `-${turn.damage}`; n.style.left = B.x + "px"; n.style.top = Math.max(150, B.top) + "px"; n.style.animationDuration = 1.1 / speed + "s"; stage.append(n); setTimeout(() => n.remove(), 1100 / speed);
@@ -149,6 +159,20 @@ function context(s, turn) {
       return rest;
     }
   };
+}
+
+function label(text, p, kind) {
+  const e = document.createElement("div"); e.className = `num word ${kind}`; e.textContent = text; e.style.left = p.x + "px"; e.style.top = Math.max(kind === "block" ? 105 : 150, p.top - (kind === "block" ? 52 : 0)) + "px"; e.style.animationDuration = 1.5 / speed + "s"; stage.append(e); setTimeout(() => e.remove(), 1500 / speed);
+}
+
+// After a parry the defender strikes back at once
+async function riposte(s, t) {
+  const id = run, c = context(s, {att: t.def, def: t.att, damage: t.riposte.damage, left: t.riposte.left, strong: 1, special: false, defense: "", note: ""}), el = $("f" + s), walk = canMove(t.def);
+  $("f" + other(s)).firstElementChild.getAnimations().forEach(a => a.id === "fall" || a.cancel());
+  tell(`${t.def.name} strikes back!`); Sound.cry(t.def.id); el.style.zIndex = 4;
+  await c.move(walk ? [[0,0,0,1,1],[-.06,.02,-8,1.06,.93],[.7,-.08,8,1.05,.97]] : [[0,0,0,1,1],[0,0,-14,1.05,.96],[0,0,16,1.1,1.04]], 380, "ease-in"); if (id !== run) return;
+  c.spray(18, {v: [90, 340]}); await c.hit(); if (id !== run) return;
+  if (walk) await c.move([[.7,-.08,8,1.05,.97],[.3,-.2,-4,1,1],[0,0,0,1,1]], 300); el.style.zIndex = "";
 }
 
 // How the defender takes the blow depends on its own body. x > 0 is away from the attacker.
@@ -277,7 +301,7 @@ async function start(replay, guess, why) {
   for (const [i, t] of result.turns.entries()) {
     if (i === CHALLENGE_TURN && result.struck) { await challenge(result.struck, id); if (id !== run) return; }
     const s = t.att === L ? "L" : "R", el = $("f" + s);
-    const m = matchup(t.att, t.def, state.arena).notes.sort((a, b) => Math.abs(b.m - 1) - Math.abs(a.m - 1))[0]; t.note = t.special && m ? m.text : "";
+    const m = matchup(t.att, t.def, state.arena).notes.sort((a, b) => Math.abs(b.m - 1) - Math.abs(a.m - 1))[0]; t.note = t.special && !t.defense && m ? m.text : "";
     if (!skipping) $("call").textContent = "";
     await maneuver(t, i); if (id !== run) return;
     // The name, the shout, the sound and the move all start together
@@ -287,6 +311,7 @@ async function start(replay, guess, why) {
     if (calm.matches) { c.hit(); await wait(700); } else await (t.special ? ATTACKS[t.att.id](c) : basicAttack(c, t.att));
     if (id !== run) return;
     setHP(other(s), t.left);
+    if (t.riposte) { if (skipping) setHP(s, t.riposte.left); else await riposte(other(s), t); if (id !== run) return; setHP(s, t.riposte.left); }
     await wait(t.special ? 620 : 300); el.style.zIndex = ""; if (id !== run) return;
     if (t.left) { await travel({L: 0, R: 0}, 520); if (id !== run) return; }
   }

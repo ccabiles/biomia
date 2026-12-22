@@ -36,20 +36,33 @@ function damage(att, def, arenaId) {
   return raw * fit(att, arenaId).v / fit(def, arenaId).v * matchup(att, def, arenaId).v;
 }
 
+// Defending. No luck involved: it all follows from the two creatures' features.
+// Block: a feature that weakens the attack softens every hit of that kind.
+// Parry: once per battle, that same feature knocks the rival's special move aside, and the creature strikes back.
+// Dodge: once per battle, an agile creature with no such feature slips a slower rival's attack completely.
+const blocks = (def, att, arenaId) => { const m = matchup(att, def, arenaId); return m.v < .9 && m.notes.filter(n => n.m < 1).sort((a, b) => a.m - b.m)[0]; };
+const dodges = (def, att, arenaId) => !!def.dodgeWhy && def.speed > att.speed && !blocks(def, att, arenaId);
+const RIPOSTE = .5; // how hard a parry strikes back, compared with a normal hit
+
 const CHALLENGE_TURN = 2; // it strikes after both have attacked once
 function battle(a, b, arenaId, challenge) {
   // Order never depends on which side a creature stands on.
   const first = a.speed !== b.speed ? (a.speed > b.speed ? a : b) : (CREATURES.indexOf(a) < CREATURES.indexOf(b) ? a : b);
-  const hp = {[a.id]: a.hp, [b.id]: b.hp}, turns = [], uses = {[a.id]: 0, [b.id]: 0};
+  const hp = {[a.id]: a.hp, [b.id]: b.hp}, turns = [], uses = {[a.id]: 0, [b.id]: 0}, used = {};
   const cope = challenge && {[a.id]: copes(a, challenge), [b.id]: copes(b, challenge)}; let struck = null;
   let att = first, def = first === a ? b : a;
   while (hp[a.id] > 0 && hp[b.id] > 0) {
     if (cope && turns.length === CHALLENGE_TURN) { struck = {id: challenge, cope, loss: {}, left: {}}; for (const c of [a, b]) { const n = Math.min(cope[c.id].loss, hp[c.id] - 1); hp[c.id] -= n; struck.loss[c.id] = n; struck.left[c.id] = hp[c.id]; } }
     const edge = struck ? cope[att.id].v / cope[def.id].v : 1, special = uses[att.id]++ % 2 === 1;
     let d = Math.max(4, Math.round(damage(att, def, arenaId) * edge * (special ? 1.4 : .75)));
+    const shield = blocks(def, att, arenaId); let defense = shield ? "block" : "", why = shield ? shield.text : "", riposte = null;
+    if (!used[def.id] && shield && special) {
+      defense = "parry"; d = 0; used[def.id] = true;
+      const n = Math.min(Math.max(3, Math.round(damage(def, att, arenaId) / edge * RIPOSTE)), hp[att.id] - 1); hp[att.id] -= n; riposte = {damage: n, left: hp[att.id]}; // it hurts, but never decides the battle by itself
+    } else if (!used[def.id] && dodges(def, att, arenaId)) { defense = "dodge"; d = 0; used[def.id] = true; why = `${def.name}'s ${def.dodgeWhy}`; }
     d = Math.min(d, hp[def.id]);
     hp[def.id] -= d;
-    turns.push({att, def, special, damage: d, left: hp[def.id], strong: matchup(att, def, arenaId).v});
+    turns.push({att, def, special, damage: d, left: hp[def.id], strong: matchup(att, def, arenaId).v, defense, why, riposte});
     [att, def] = [def, att];
   }
   const winner = hp[a.id] > 0 ? a : b, loser = winner === a ? b : a;
@@ -65,7 +78,8 @@ function reasons(w, l, arenaId, struck) {
   if (fl.v < .97) add(1 - fl.v, fl.why);
   let usedMove = false;
   for (const n of matchup(w, l, arenaId).notes) if (n.m > 1) { add(n.m - 1, n.text, true); usedMove = true; }
-  for (const n of matchup(l, w, arenaId).notes) if (n.m < 1) add(1 - n.m, n.text, true);
+  for (const n of matchup(l, w, arenaId).notes) if (n.m < 1) add(1 - n.m + (blocks(w, l, arenaId) ? .15 : 0), n.text, true);
+  if (dodges(w, l, arenaId)) add(.2, `${w.name}'s ${w.dodgeWhy}`, true);
   if (w.power > l.power) add((w.power - l.power) * .05, `${w.name} hits harder: power ${w.power} against ${l.power}`);
   if (w.guard > l.guard) add((w.guard - l.guard) * .05, `${w.name} is tougher: guard ${w.guard} against ${l.guard}`);
   if (w.speed > l.speed) add((w.speed - l.speed) * .014 + .03, `${w.name} is faster, so it strikes first`);

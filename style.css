@@ -55,7 +55,8 @@ button:hover{background:#0005}
 .swim img{animation-name:swim}
 .shift img{filter:hue-rotate(140deg)}
 .hurt img{filter:brightness(2.2) saturate(.3)}
-.out img{filter:grayscale(1);animation:none}
+.fighter.out img{filter:grayscale(1);animation:fade-gray 2.2s ease-in-out 0s!important}
+@keyframes fade-gray{from{filter:grayscale(0)}to{filter:grayscale(1)}}
 [data-phase=fight] .fighter{pointer-events:none}
 [data-phase=fight] .fighter.on::before,[data-phase=result] .fighter.on::before{background:radial-gradient(closest-side,#0007,transparent);box-shadow:none}
 #go{position:absolute;z-index:5;left:50%;bottom:24px;translate:-50%;background:var(--sun);color:var(--ink);font-size:clamp(24px,3vw,34px);padding:12px 34px 14px;border-radius:18px;box-shadow:0 6px 0 #c47a00}
@@ -70,6 +71,8 @@ button:hover{background:#0005}
 #call{position:absolute;z-index:5;left:50%;translate:-50%;top:clamp(108px,17vh,150px);max-width:90%;width:max-content;text-align:center;font-size:clamp(22px,3.4vw,42px);color:#fff;-webkit-text-stroke:7px var(--ink);paint-order:stroke fill}
 #call.pop{animation:pop .3s}
 .num{position:absolute;z-index:5;translate:-50%;font:400 clamp(30px,4vw,52px)/1 "Lilita One",Impact,sans-serif;color:#fff;-webkit-text-stroke:7px #c3201a;paint-order:stroke fill;pointer-events:none;animation:num .9s forwards}
+.num.word{font-size:clamp(28px,3.6vw,46px);white-space:nowrap;animation-name:word;-webkit-text-stroke-color:var(--ink)}.num.parry{color:#8df0ff}.num.dodge{color:#c9f59f}.num.block{color:#fff;font-size:clamp(24px,2.8vw,36px)}
+@keyframes word{0%{transform:scale(.4);opacity:0}14%{transform:scale(1.25);opacity:1}24%,72%{transform:none;opacity:1}100%{transform:translateY(-26px);opacity:0}}
 .num.strong{color:var(--sun)}.num.weak{-webkit-text-stroke-color:#46628f}
 
 /* Panels: only one shows at a time */
