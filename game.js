@@ -48,7 +48,7 @@ function draw() {
   }
   pose();
   $("arenas").innerHTML = ARENAS.map(a => `<button type="button" data-arena="${a.id}" aria-pressed="${a.id === state.arena}">${a.name}</button>`).join("");
-  document.querySelectorAll("#roster button, #map button").forEach(b => { const on = [state.L, state.R].includes(b.dataset.id); b.classList.toggle("picked", on); b.setAttribute("aria-pressed", on); });
+  document.querySelectorAll("#roster button, #map button").forEach(b => { const on = [state.L, state.R].includes(b.dataset.id); b.classList.toggle("picked", on); b.setAttribute("aria-pressed", on); b.dataset.pick = state.L === b.dataset.id ? "Left" : state.R === b.dataset.id ? "Right" : ""; });
   $("hint").textContent = `Choosing the ${state.slot === "L" ? "left" : "right"} fighter`;
   if (location.hash.slice(1) !== hash()) try { history.replaceState(null, "", "#" + hash()); } catch {}
   for (const s of ["L", "R"]) if (!$("card" + s).hidden) fillCard(s);
@@ -287,7 +287,8 @@ for (const s of ["L", "R"]) $("card" + s).addEventListener("click", e => {
 addEventListener("keydown", e => { if (e.key === "Escape") closeCards(); });
 
 // ---- Controls ----
-$("roster").innerHTML = CREATURES.map(c => `<button type="button" data-id="${c.id}"><img src="${art(c)}" alt="" loading="lazy">${c.name}</button>`).join("");
+// Each tile is a window onto the creature's home. --x slides the view so neighbours don't look alike.
+$("roster").innerHTML = CREATURES.map((c, i) => `<button type="button" data-id="${c.id}" class="in-${c.home}" style="--x:${i * 37 % 101}%"><i style="background-image:url(homes/${c.home}.webp)"></i><img src="${art(c)}" alt="" loading="lazy"><span>${c.name}</span></button>`).join("");
 $("map").insertAdjacentHTML("beforeend", CREATURES.map(c => `<button type="button" data-id="${c.id}" style="left:${c.map[0]}%;top:${c.map[1]}%"><img src="${art(c)}" alt="" loading="lazy"><span>${c.name}</span></button>`).join(""));
 function view(v) {
   $("roster").hidden = v === "map"; $("mapBox").hidden = v !== "map";

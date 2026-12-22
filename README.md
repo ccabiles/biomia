@@ -21,3 +21,5 @@ It is a plain website with no build step. Open `index.html` through any web serv
 ## Credits
 
 3D by [three.js](https://threejs.org) (MIT, see `vendor/three-LICENSE.txt`). Announcer lines were generated with the Kokoro text-to-speech model (Apache 2.0).
+
+`homes/` holds the habitat pictures behind each creature in the selection grid.
