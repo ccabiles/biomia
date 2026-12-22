@@ -196,7 +196,7 @@ async function start(replay) {
   const id = ++run; skipping = false; wakers.forEach(f => f());
   closeCards(); calmDown(); state.slot = ""; draw(); FX.clear(); FX.setSpeed(speed); phase("fight"); scrollTo({top: 0, behavior: calm.matches ? "auto" : "smooth"});
   const L = byId[state.L], R = byId[state.R], result = battle(L, R, state.arena, struckBy);
-  Sound.preload(result.winner.id);
+  for (const k of [result.winner.id, `move-${L.id}`, `move-${R.id}`]) Sound.preload(k);
   tell(`${L.name} against ${R.name} in the ${arenaById[state.arena].name.toLowerCase()} arena`);
   for (const n of ["3", "2", "1"]) { if (!skipping) { say(n, true); Sound.beep(); Sound.say(n); } await wait(800 * speed); if (id !== run) return; }
   if (!skipping) { say("Fight!", true); Sound.beep(true); Sound.say("fight"); } await wait(850 * speed); if (id !== run) return;
@@ -208,7 +208,9 @@ async function start(replay) {
     const m = matchup(t.att, t.def, state.arena).notes.sort((a, b) => Math.abs(b.m - 1) - Math.abs(a.m - 1))[0]; t.note = t.special && m ? m.text : "";
     if (!skipping) $("call").textContent = "";
     await maneuver(t, i); if (id !== run) return;
-    if (t.special && !skipping) { say(`${t.att.move}!`); Sound.cry(t.att.id); await wait(620); if (id !== run) return; Sound.power(t.att.hit, speed); }
+    if (t.special && !skipping) { const line = `move-${t.att.id}`; say(`${t.att.move}!`); Sound.say(line);
+      // Let the announcer finish shouting the name before the move lands
+      await wait(Math.max(620, (Sound.length(line) - .4) * 1000 * Math.min(speed, 1))); if (id !== run) return; if (!skipping) Sound.cry(t.att.id); Sound.power(t.att.hit, speed); }
     else if (!skipping) { Sound.swish(); after(60, () => i % 3 === 0 && Sound.cry(t.att.id)); }
     const c = context(s, t); el.style.zIndex = 3;
     if (calm.matches) { c.hit(); await wait(700); } else await (t.special ? ATTACKS[t.att.id](c) : basicAttack(c, t.att));
@@ -301,30 +303,68 @@ $("speed").addEventListener("click", e => { const fast = speed === PACE.normal; 
 $("skip").addEventListener("click", () => { skipping = true; wakers.forEach(f => f()); FX.clear(); });
 for (const [id, k] of [["music", "music"], ["effects", "fx"]]) { $(id).setAttribute("aria-pressed", Sound.on[k]); $(id).addEventListener("click", () => $(id).setAttribute("aria-pressed", Sound.toggle(k))); }
 // ---- Card gallery ----
-const flow = $("flow"); let mid = -1, playing = !calm.matches, hold = 0, inView = false;
-flow.innerHTML = CREATURES.map(c => `<button type="button" data-id="${c.id}" aria-label="${c.name}: enlarge card"><img src="cards/${c.id}.webp" alt="" width="720" height="1008" loading="lazy"></button>`).join("");
-const slides = [...flow.children];
+const flow = $("flow"), N = CREATURES.length; let mid = -1, playing = !calm.matches, hold = 0, inView = false;
+// Three copies in a row, so the cards loop: whenever it rests outside the middle copy, it hops back by a whole set.
+flow.innerHTML = [0, 1, 2].map(n => CREATURES.map(c => `<button type="button" data-id="${c.id}" ${n === 1 ? `aria-label="${c.name}: enlarge card"` : 'tabindex="-1" aria-hidden="true"'}><img src="cards/${c.id}.webp" alt="" width="720" height="1008" loading="lazy" draggable="false"></button>`).join("")).join("");
+const slides = [...flow.children], cardW = () => slides[0].getBoundingClientRect().width;
+let drag = null, glide = 0, goal = null, idle = 0, width = 0;
 function turn3D() {
-  const w = slides[0].offsetWidth, c = flow.scrollLeft / w; if (!w) return;
+  const w = cardW(), c = flow.scrollLeft / w; if (!w) return;
   slides.forEach((b, i) => { const d = i - c, k = Math.max(-1, Math.min(1, d)), far = Math.abs(d); if (far > 7) return; b.firstChild.style.transform = `perspective(1000px) translateX(${-Math.sign(d) * Math.max(0, far - .5) * 34}%) translateZ(${-Math.min(far, 1) * 150 - far * 26}px) rotateY(${-k * 48}deg)`; b.style.zIndex = 50 - Math.round(far); });
-  const m = Math.max(0, Math.min(26, Math.round(c))); if (m !== mid) { slides[mid]?.classList.remove("mid"); mid = m; slides[m].classList.add("mid"); $("gName").textContent = CREATURES[m].name; }
+  const m = Math.max(0, Math.min(3 * N - 1, Math.round(c))); if (m !== mid) { slides[mid]?.classList.remove("mid"); mid = m; slides[m].classList.add("mid"); $("gName").textContent = CREATURES[m % N].name; }
 }
-const slideTo = i => flow.scrollTo({left: ((i + 27) % 27) * slides[0].offsetWidth, behavior: calm.matches ? "auto" : "smooth"});
-flow.addEventListener("scroll", turn3D, {passive: true}); new ResizeObserver(turn3D).observe(flow);
+// How far to hop to be back in the middle copy
+const hop = x => { const set = N * cardW(); return x < set * .75 ? set : x > set * 1.75 ? -set : 0; };
+function rest() { if (drag || glide || !cardW()) return; const h = hop(flow.scrollLeft); if (h) { flow.style.scrollSnapType = "none"; flow.scrollLeft += h; turn3D(); flow.style.scrollSnapType = ""; } }
+function stopGlide() { cancelAnimationFrame(glide); glide = 0; goal = null; }
+// Coast to a card and settle exactly on it, slowing down smoothly
+function glideTo(card, tau = 190) {
+  stopGlide(); const w = cardW(); if (!w) return; goal = card;
+  if (calm.matches) { flow.scrollLeft = card * w; goal = null; return; }
+  let end = card * w, from = flow.scrollLeft; const t0 = performance.now(); flow.style.scrollSnapType = "none";
+  const step = now => {
+    const k = Math.exp(-Math.max(0, now - t0) / tau); let x = end + (from - end) * k; const h = hop(x);
+    if (h) { end += h; from += h; x += h; goal += h > 0 ? N : -N; }
+    if (Math.abs(end - x) < .6) { flow.scrollLeft = end; flow.style.scrollSnapType = ""; glide = 0; goal = null; return; }
+    flow.scrollLeft = x; glide = requestAnimationFrame(step);
+  };
+  glide = requestAnimationFrame(step);
+}
+const slideBy = d => glideTo((goal ?? mid) + d);
+flow.addEventListener("scroll", () => { turn3D(); clearTimeout(idle); idle = setTimeout(rest, 160); }, {passive: true});
+new ResizeObserver(() => { const w = cardW(); if (w && Math.abs(w - width) > .1) { width = w; stopGlide(); flow.scrollLeft = (mid < 0 ? N : mid) * w; } turn3D(); }).observe(flow);
+
+// Drag with the mouse or a pen and let go to flick. Fingers use the phone's own scrolling, which already has momentum.
+flow.addEventListener("pointerdown", e => { stopGlide(); if (e.pointerType === "touch") { flow.style.scrollSnapType = ""; return; } if (e.button) return; drag = {id: e.pointerId, x0: e.clientX, from: flow.scrollLeft, moved: false, trail: [[e.timeStamp, e.clientX]]}; });
+flow.addEventListener("pointermove", e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (!drag.moved) { if (Math.abs(e.clientX - drag.x0) < 5) return; drag.moved = true; flow.setPointerCapture(drag.id); flow.classList.add("dragging"); flow.style.scrollSnapType = "none"; }
+  let x = drag.from - (e.clientX - drag.x0); const h = hop(x); if (h) { drag.from += h; x += h; }
+  flow.scrollLeft = x; drag.trail.push([e.timeStamp, e.clientX]); while (drag.trail.length > 2 && e.timeStamp - drag.trail[0][0] > 90) drag.trail.shift();
+});
+let dragged = false;
+function drop(e) {
+  if (!drag || e.pointerId !== drag.id) return; const d = drag; drag = null; flow.classList.remove("dragging"); if (!d.moved) { flow.style.scrollSnapType = ""; rest(); return; }
+  dragged = true; setTimeout(() => dragged = false, 0); hold = Date.now() + 5000;
+  const [t, x] = d.trail[0], [t2, x2] = d.trail[d.trail.length - 1], v = e.timeStamp - t2 > 70 ? 0 : (x - x2) / Math.max(8, t2 - t); // px per ms; 0 if the hand had stopped
+  const tau = 420, w = cardW(), far = Math.max(-11, Math.min(11, v * tau / w)); glideTo(Math.round(flow.scrollLeft / w + far), Math.abs(far) > .6 ? tau : 190);
+}
+flow.addEventListener("pointerup", drop); flow.addEventListener("pointercancel", drop); addEventListener("pointerup", drop);
+flow.addEventListener("wheel", () => { if (glide) { stopGlide(); flow.style.scrollSnapType = ""; } }, {passive: true});
 new IntersectionObserver(e => inView = e[0].isIntersecting, {threshold: .4}).observe(flow);
 for (const e of ["pointerdown", "wheel", "keydown", "pointermove"]) flow.addEventListener(e, () => hold = Date.now() + 5000, {passive: true});
-setInterval(() => playing && inView && !document.hidden && Date.now() > hold && !$("big").open && $("cardL").hidden && $("cardR").hidden && slideTo(mid + 1), 2600);
+setInterval(() => playing && inView && !document.hidden && Date.now() > hold && !$("big").open && $("cardL").hidden && $("cardR").hidden && !drag && slideBy(1), 2600);
 $("all").innerHTML = CREATURES.map(c => `<button type="button" data-id="${c.id}" aria-label="${c.name}: enlarge card"><img src="cards/${c.id}.webp" alt="" width="720" height="1008" loading="lazy"></button>`).join("");
 const enlarge = c => { const im = $("big").querySelector("img"); im.src = `cards/${c.id}.webp`; im.alt = c.name + " card"; $("big").showModal(); };
 $("all").addEventListener("click", e => { const id = e.target.closest("button")?.dataset.id; if (id) enlarge(byId[id]); });
 $("gAll").addEventListener("click", () => { const on = $("gallery").classList.toggle("grid"); $("all").hidden = !on; $("gAll").setAttribute("aria-pressed", on); $("gAll").textContent = on ? "Show carousel" : "Show all cards"; });
 const playText = () => $("gPlay").textContent = playing ? "Pause" : "Play"; playText();
 $("gPlay").addEventListener("click", () => { playing = !playing; hold = 0; playText(); });
-$("gPrev").addEventListener("click", () => { hold = Date.now() + 5000; slideTo(mid - 1); }); $("gNext").addEventListener("click", () => { hold = Date.now() + 5000; slideTo(mid + 1); });
-flow.addEventListener("keydown", e => { const d = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (d) { e.preventDefault(); slideTo(mid + d); } });
-flow.addEventListener("click", e => { const i = slides.indexOf(e.target.closest("button")); if (i < 0) return; if (i !== mid) return slideTo(i); enlarge(CREATURES[i]); });
+$("gPrev").addEventListener("click", () => { hold = Date.now() + 5000; slideBy(-1); }); $("gNext").addEventListener("click", () => { hold = Date.now() + 5000; slideBy(1); });
+flow.addEventListener("keydown", e => { const d = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (d) { e.preventDefault(); slideBy(d); } });
+flow.addEventListener("click", e => { if (dragged) return; const i = slides.indexOf(e.target.closest("button")); if (i < 0) return; if (i !== mid) return glideTo(i); enlarge(CREATURES[i % N]); });
 $("big").addEventListener("click", () => $("big").close());
-$("gPick").addEventListener("click", e => { const s = e.target.dataset.side, id = CREATURES[mid].id; if (!s) return; if (state[other(s)] === id) state[other(s)] = state[s]; state[s] = id; state.slot = other(s); draw(); Sound.click(); Sound.cry(id); scrollTo({top: 0, behavior: calm.matches ? "auto" : "smooth"}); });
+$("gPick").addEventListener("click", e => { const s = e.target.dataset.side, id = CREATURES[mid % N].id; if (!s) return; if (state[other(s)] === id) state[other(s)] = state[s]; state[s] = id; state.slot = other(s); draw(); Sound.click(); Sound.cry(id); scrollTo({top: 0, behavior: calm.matches ? "auto" : "smooth"}); });
 
 addEventListener("hashchange", () => { if (location.hash.slice(1) !== hash() && readHash()) setup(); });
 readHash(); draw();

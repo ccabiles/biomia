@@ -151,14 +151,15 @@ const Sound = (() => {
   function fanfare() { if (!ready()) return; const t = ctx.currentTime + .05; [[0, 523], [.13, 523], [.26, 523], [.39, 698], [.65, 587], [.78, 698], [.91, 880]].forEach(([o, f], i) => { for (const m of [1, 1.26, .5]) tone(t + o, f * m, f * m, i > 5 ? .8 : i === 3 ? .24 : .12, .1, "sawtooth", {lp: [3500, 1200], a: .01}); }); }
 
   // ---- Announcer ----
-  const load = k => voices[k] ||= fetch(`voice/${k}.mp3`).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => ctx.decodeAudioData(b)).catch(() => null);
+  const lengths = {}; // seconds, known once a line has loaded
+  const load = k => voices[k] ||= fetch(`voice/${k}.mp3`).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => ctx.decodeAudioData(b)).then(b => { lengths[k] = b.duration; return b; }).catch(() => null);
   async function say(k) { if (!ready()) return; const asked = ctx.currentTime, b = await load(k); if (!b || !ready() || ctx.currentTime - asked > .8) return; const s = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = 1.5; s.buffer = b; s.connect(g).connect(fxBus); s.start(); if (on.music) { ramp(musicBus, VOL.music * .35, .1); setTimeout(() => on.music && ramp(musicBus, VOL.music, .6), b.duration * 800); } }
 
   const ready = () => ctx && on.fx && ctx.state === "running";
   document.addEventListener("visibilitychange", () => ctx && (document.hidden ? ctx.suspend() : ctx.resume()));
   for (const e of ["pointerup", "keydown", "click"]) addEventListener(e, init, true);
   return {
-    on, cry, hit, power, swish, footstep: step1, weather, click, beep, fanfare, say, preload: k => ctx && load(k),
+    on, cry, hit, power, swish, footstep: step1, weather, click, beep, fanfare, say, preload: k => ctx && load(k), length: k => ready() && lengths[k] || 0,
     setArena(a) { if (a !== arena) { arena = a; step = 0; } }, setFight(f) { fighting = f; },
     toggle(k) { on[k] = !on[k]; try { localStorage.setItem("biomia-sound", JSON.stringify(on)); } catch {} if (ctx) ramp(k === "music" ? musicBus : fxBus, on[k] ? VOL[k] : 0, .1); return on[k]; },
     // Used only for checking sound offline
