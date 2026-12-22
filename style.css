@@ -59,15 +59,17 @@ button:hover{background:#0005}
 @keyframes fade-gray{from{filter:grayscale(0)}to{filter:grayscale(1)}}
 [data-phase=fight] .fighter{pointer-events:none}
 [data-phase=fight] .fighter.on::before,[data-phase=result] .fighter.on::before{background:radial-gradient(closest-side,#0007,transparent);box-shadow:none}
-#go{position:absolute;z-index:5;left:50%;bottom:24px;translate:-50%;background:var(--sun);color:var(--ink);font-size:clamp(24px,3vw,34px);padding:12px 34px 14px;border-radius:18px;box-shadow:0 6px 0 #c47a00}
+#go{position:absolute;z-index:5;left:50%;bottom:14px;translate:-50%;width:clamp(154px,21vw,250px);padding:0;background:none;border-radius:26px;transition:transform .16s,filter .16s;filter:drop-shadow(0 5px 7px #0006)}
+#go svg{display:block;width:100%;height:auto;overflow:visible;font:96px "Lilita One",Impact,sans-serif;stroke-linejoin:round}
+#go .shine{transform:skewX(-18deg);animation:shine 4.5s 1.5s ease-in-out infinite}@keyframes shine{0%{transform:skewX(-18deg)}22%,100%{transform:translateX(470px) skewX(-18deg)}}
 #next{position:absolute;z-index:5;left:50%;bottom:20px;translate:-50%;display:grid;gap:14px;justify-items:stretch}
 #next button{white-space:nowrap}
 #again{background:var(--sun);color:var(--ink);font-size:clamp(20px,2.3vw,28px);padding:10px 24px 12px;border-radius:18px;box-shadow:0 6px 0 #c47a00}
 #again:active{transform:translateY(4px);box-shadow:0 2px 0 #c47a00}
 #replay{background:#fff;color:var(--ink);min-height:44px;box-shadow:0 4px 0 #0005}#replay:hover{background:#e4e9f5}
 [data-phase]:not([data-phase=result]) #next{display:none}
-#go:hover,#again:hover{background:#ffe04f}
-#go:active{transform:translateY(4px);box-shadow:0 2px 0 #c47a00}
+#again:hover{background:#ffe04f}#go:hover{background:none;transform:scale(1.07) rotate(-1.5deg);filter:brightness(1.1) drop-shadow(0 0 12px #ffd21fcc)}
+#go:active{transform:translateY(4px) scale(.97);filter:brightness(.95)}
 #call{position:absolute;z-index:5;left:50%;translate:-50%;top:clamp(108px,17vh,150px);max-width:90%;width:max-content;text-align:center;font-size:clamp(22px,3.4vw,42px);color:#fff;-webkit-text-stroke:7px var(--ink);paint-order:stroke fill}
 #call.pop{animation:pop .3s}
 .num{position:absolute;z-index:5;translate:-50%;font:400 clamp(30px,4vw,52px)/1 "Lilita One",Impact,sans-serif;color:#fff;-webkit-text-stroke:7px #c3201a;paint-order:stroke fill;pointer-events:none;animation:num .9s forwards}
@@ -217,7 +219,7 @@ button.in-desert{--edge:#f0a04b}button.in-savanna{--edge:#f2c230}button.in-rainf
   #call{top:134px}
   #roster{grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 10px}
   [data-phase=result] #stage{height:clamp(290px,calc(100dvh - 370px),460px)}
-  #next{bottom:10px;gap:10px}#again{font-size:19px;padding:9px 14px 11px}#replay{font-size:15px}[data-phase=result] #chip span{display:none}
+  #next{bottom:10px;gap:10px}#again{font-size:19px;padding:9px 14px 11px}#replay{font-size:15px}#chip span{display:none}#go{max-width:calc(100% - 212px)}
   [data-phase=result] #result{grid-template-columns:minmax(0,1fr);gap:10px;padding-top:12px}
   #result>div:first-child{display:contents}#winner{font-size:30px;margin:0}#result>div:last-child{order:1}#verdict{order:2;margin:0;padding:10px 14px}
   #result h3{margin-bottom:6px}#why{font-size:16px;gap:5px;margin:0}#twist{padding:8px 12px;margin-bottom:8px;font-size:16px}
