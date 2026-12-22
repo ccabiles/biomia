@@ -14,7 +14,7 @@ It is a plain website with no build step. Open `index.html` through any web serv
 - **Environmental challenges:** edit `events.js`. `CHALLENGE_CHANCE` sets how often they appear. Add `?challenge=flood` (or `heat`, `drought`, `sand`, `wind`, `storm`, `cold`, `dark`, `salt`, `quake`, `any`) before the `#` in the address to see one every time.
 - **Points and badges:** edit `score.js`. They are saved in each visitor's own browser, not online.
 - **Fight speed:** edit `PACE` in `game.js`
-- **Music and sound effects:** made in code in `audio.js`; announcer lines are in `voice/`. Shouted move names are `voice/move-<id>.mp3`, so replace that file if you rename a move
+- **Music and sound effects:** made in code in `audio.js`; announcer lines are in `voice/`. Shouted move names are `voice/move-<id>.mp3`, so replace that file if you rename a move. Creature voices are `voice/grunt-*`, `hya-*` (attacking) and `yell-*` (knocked out)
 - **3D arenas:** edit `world.js`. Devices without WebGL see the drawings in `scenes.js` instead.
 - **Icons:** replace the files in `icons/`
 

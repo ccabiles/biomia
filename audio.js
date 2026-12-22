@@ -92,16 +92,20 @@ const Sound = (() => {
 
   // ---- Voices of the creatures: [pitch, growl] ----
   const CRY = {miratosaur:[95,.5], kookiki:[430,.1], fatiti:[190,.3], duneward:[130,.4], cactusan:0, anatosaur:[300,.3], platyroll:[120,.6], minhaha:[260,.7], dobingocat:[380,.3], sassyslath:[240,.9], liatosaur:[210,.3], kookoodo:[520,.4], chromakeko:[560,.2], bluffy:[340,.3], bikiki:[480,.2], branchill:[170,.6], sayakofish:[330,.8], pouchawk:[600,.5], deansfrog:[110,.8], verdospin:0, ponpon:[150,.3], albert:[160,.6], frostraig:[140,.8], presprincess:[410,.4], skillet:[450,.7], grory:0, luminox:[75,.9]};
-  function cry(id, hurt) {
-    if (!ready()) return; const t = ctx.currentTime + .01, c = CRY[id], v = .94 + Math.random() * .12;
-    if (!c) { const n = hurt ? 6 : 4; for (let i = 0; i < n; i++) tone(t + i * .035, (hurt ? 170 : 120) * v + i * 14, 90, .05, .2, "square", {lp: [900, 300]}); noise(t, 2600, 1400, .28, .16, "bandpass", {q: .7}); return; } // plants creak and rustle
-    const [p, growl] = c, f = p * v, d = (hurt ? .2 : .3) * (p < 180 ? 1.4 : 1), o = ctx.createOscillator(), l = ctx.createOscillator(), lg = ctx.createGain(), out = env(t, .015, .9, d, fxBus);
-    o.type = "sawtooth"; o.frequency.setValueAtTime(f * (hurt ? 1.35 : .85), t); o.frequency.exponentialRampToValueAtTime(f * (hurt ? 1.1 : 1.3), t + d * .3); o.frequency.exponentialRampToValueAtTime(f * (hurt ? .55 : .75), t + d);
-    l.type = "square"; l.frequency.value = 34; lg.gain.value = f * .22 * growl; l.connect(lg).connect(o.frequency);
-    const size = Math.min(1.7, .75 + p / 600); for (const [F, F2, g, q] of [[hurt ? 750 : 520, hurt ? 480 : 820, .55, 5], [hurt ? 1250 : 1000, hurt ? 950 : 1350, .35, 7], [2600, 2500, .12, 8]]) { const b = ctx.createBiquadFilter(), bg = ctx.createGain(); b.type = "bandpass"; b.Q.value = q; b.frequency.setValueAtTime(F * size, t); b.frequency.linearRampToValueAtTime(F2 * size, t + d * .7); bg.gain.value = g * 2.2; o.connect(b).connect(bg).connect(out); }
-    noise(t, 1400 * size, 800 * size, d * .7, .07 + growl * .1, "bandpass", {q: 1.5});
-    for (const x of [o, l]) { x.start(t); x.stop(t + d + .1); }
+  // Recorded voices: a = medium, b = small and bright, g = big and gruff. Each creature gets its own pitch.
+  const PLANT = {cactusan: ["g", .8], verdospin: ["b", .72], grory: ["g", .66]};
+  const voiceOf = id => { const c = CRY[id]; if (!c) return PLANT[id] || ["g", .75]; const [p, growl] = c, set = growl >= .5 ? "g" : p > 300 ? "b" : "a", mid = {a: 220, b: 450, g: 190}[set]; return [set, Math.max(.7, Math.min(1.4, (p / mid) ** .4))]; };
+  const KINDS = {grunt: 4, hya: 2, yell: 2}; let lastTake = "";
+  function vocal(id, kind, vol, delay = 0) {
+    if (!ready()) return; const [set, rate] = voiceOf(id); let n; do n = 1 + Math.random() * KINDS[kind] | 0; while (kind === "grunt" && set + n === lastTake); lastTake = set + n; // never the same grunt twice running
+    const asked = ctx.currentTime; load(`${kind}-${set}${n}`).then(b => {
+      if (!b || !ready() || ctx.currentTime - asked > .5) return; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b; s.playbackRate.value = rate * (.96 + Math.random() * .08); g.gain.value = vol; s.connect(g).connect(fxBus); s.start(Math.max(ctx.currentTime, asked + delay));
+    });
+    if (!CRY[id]) { const t = asked + delay; for (let i = 0; i < 5; i++) tone(t + i * .035, 150 + i * 14, 90, .05, .16, "square", {lp: [900, 300]}); noise(t, 2600, 1400, .28, .12, "bandpass", {q: .7}); } // plants also creak and rustle
   }
+  const cry = (id, hurt) => vocal(id, hurt ? "grunt" : "hya", hurt ? 1.25 : .8);
+  const yell = id => { vocal(id, "yell", 1.35); if (ctx && on.music) { ramp(musicBus, VOL.music * .3, .05); setTimeout(() => on.music && ramp(musicBus, VOL.music, .8), 1500); } };
+  const loadVoices = id => { if (!ctx) return; const [set] = voiceOf(id); for (const k in KINDS) for (let n = 1; n <= KINDS[k]; n++) load(`${k}-${set}${n}`); };
 
   // ---- Blows ----
 // Arcade-style hits are stacked: a sharp snap, a distorted crack, a falling thump, a deep boom, then what the body is made of.
@@ -150,8 +154,8 @@ const Sound = (() => {
   };
   // Evens out loudness: noisy, breathy moves come out quieter than thumps
   const LOUD = {water: 1.8, sand: 2.4, trap: 1.4, spine: 4, dash: 4, roll: 1.6, night: 1.6, stab: 2.8, claw: 2.8, swing: 2.4, throw: 1.6, toxin: 1.6, wind: 3.6, ice: 1.5, root: 1.6};
-  const playPower = (kind, t) => { boost = LOUD[kind] || 1; try { POWER[kind](t); } finally { boost = 1; } };
-  const power = (kind, pace = 1) => { if (!ready()) return; const t = ctx.currentTime + .02; warp = {b: t, k: 1 / pace}; try { playPower(kind, t); } finally { warp = null; } };
+  const playPower = (kind, t, vol = 1) => { boost = (LOUD[kind] || 1) * vol; try { POWER[kind](t); } finally { boost = 1; } };
+  const power = (kind, pace = 1, vol = 1) => { if (!ready()) return; const t = ctx.currentTime + .02; warp = {b: t, k: 1 / pace}; try { playPower(kind, t, vol); } finally { warp = null; } };
   // Environmental challenges: a warning, then the sound of it
   const WEATHER = {
     heat: t => { tone(t, 180, 520, 2.4, .2, "sawtooth", {lp: [300, 2200], a: .8, vib: [6, 8]}); noise(t, 5000, 7000, 2.6, .12, "highpass", {a: .8}); },
@@ -176,15 +180,14 @@ const Sound = (() => {
   function fanfare() { if (!ready()) return; const t = ctx.currentTime + .05; [[0, 523], [.13, 523], [.26, 523], [.39, 698], [.65, 587], [.78, 698], [.91, 880]].forEach(([o, f], i) => { for (const m of [1, 1.26, .5]) tone(t + o, f * m, f * m, i > 5 ? .8 : i === 3 ? .24 : .12, .1, "sawtooth", {lp: [3500, 1200], a: .01}); }); }
 
   // ---- Announcer ----
-  const lengths = {}; // seconds, known once a line has loaded
-  const load = k => voices[k] ||= fetch(`voice/${k}.mp3`).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => ctx.decodeAudioData(b)).then(b => { lengths[k] = b.duration; return b; }).catch(() => null);
-  async function say(k) { if (!ready()) return; const asked = ctx.currentTime, b = await load(k); if (!b || !ready() || ctx.currentTime - asked > .8) return; const s = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = 1.5; s.buffer = b; s.connect(g).connect(fxBus); s.start(); if (on.music) { ramp(musicBus, VOL.music * .35, .1); setTimeout(() => on.music && ramp(musicBus, VOL.music, .6), b.duration * 800); } }
+  const load = k => voices[k] ||= fetch(`voice/${k}.mp3`).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => ctx.decodeAudioData(b)).catch(() => null);
+  async function say(k, vol = 1.5) { if (!ready()) return; const asked = ctx.currentTime, b = await load(k); if (!b || !ready() || ctx.currentTime - asked > .8) return; const s = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = vol; s.buffer = b; s.connect(g).connect(fxBus); s.start(); if (on.music) { ramp(musicBus, VOL.music * .35, .1); setTimeout(() => on.music && ramp(musicBus, VOL.music, .6), b.duration * 800); } }
 
   const ready = () => ctx && on.fx && ctx.state === "running";
   document.addEventListener("visibilitychange", () => ctx && (document.hidden ? ctx.suspend() : ctx.resume()));
   for (const e of ["pointerup", "keydown", "click"]) addEventListener(e, init, true);
   return {
-    on, cry, hit, power, swish, footstep: step1, weather, click, coin, miss, beep, fanfare, say, preload: k => ctx && load(k), length: k => ready() && lengths[k] || 0,
+    on, cry, yell, loadVoices, hit, power, swish, footstep: step1, weather, click, coin, miss, beep, fanfare, say, preload: k => ctx && load(k),
     setArena(a) { if (a !== arena) { arena = a; step = 0; } }, setFight(f) { fighting = f; },
     toggle(k) { on[k] = !on[k]; try { localStorage.setItem("biomia-sound", JSON.stringify(on)); } catch {} if (ctx) ramp(k === "music" ? musicBus : fxBus, on[k] ? VOL[k] : 0, .1); return on[k]; },
     // Used only for checking sound offline

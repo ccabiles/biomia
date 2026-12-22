@@ -93,7 +93,7 @@ function context(s, turn) {
       const f = $("f" + foe);
       setHP(foe, turn.left);
       if (skipping) return;
-      Sound.hit(turn.special || !turn.left ? 1 : .5, turn.strong < .9 && turn.left > 0, turn.def.tags, !turn.left); after(90, () => Sound.cry(turn.def.id, true));
+      Sound.hit(turn.special || !turn.left ? 1 : .5, turn.strong < .9 && turn.left > 0, turn.def.tags, !turn.left); if (turn.left) after(50, () => Sound.cry(turn.def.id, true)); else { yelled = true; setTimeout(() => Sound.yell(turn.def.id), 90); }
       f.classList.add("hurt"); after(130, () => f.classList.remove("hurt"));
       const n = document.createElement("div"); n.className = "num" + (turn.strong > 1.1 ? " strong" : turn.strong < .9 ? " weak" : ""); n.textContent = `-${turn.damage}`; n.style.left = B.x + "px"; n.style.top = Math.max(150, B.top) + "px"; n.style.animationDuration = 1.1 / speed + "s"; stage.append(n); setTimeout(() => n.remove(), 1100 / speed);
       if (turn.note) tell(turn.note);
@@ -202,14 +202,14 @@ function ask() {
 const predict = s => { Sound.click(); start(false, state[s]); };
 function openBadges() { Score.badges($("badges")); if (!$("badges").open) $("badges").showModal(); $("badges").scrollTop = 0; }
 
-let struckBy = null;
+let struckBy = null, yelled = false;
 async function start(replay, guess) {
   struckBy = replay === true ? struckBy : rollChallenge(state.arena);
   const id = ++run; skipping = false; wakers.forEach(f => f());
   closeCards(); calmDown(); state.slot = ""; draw(); FX.clear(); FX.setSpeed(speed); phase("fight"); scrollTo({top: 0, behavior: calm.matches ? "auto" : "smooth"});
   const L = byId[state.L], R = byId[state.R], result = battle(L, R, state.arena, struckBy);
   verdict = Score.settle(guess, result, state.arena);
-  for (const k of [result.winner.id, `move-${L.id}`, `move-${R.id}`]) Sound.preload(k);
+  for (const k of [result.winner.id, `move-${L.id}`, `move-${R.id}`]) Sound.preload(k); yelled = false; Sound.loadVoices(L.id); Sound.loadVoices(R.id);
   tell(`${L.name} against ${R.name} in the ${arenaById[state.arena].name.toLowerCase()} arena`);
   for (const n of ["3", "2", "1"]) { if (!skipping) { say(n, true); Sound.beep(); Sound.say(n); } await wait(800 * speed); if (id !== run) return; }
   if (!skipping) { say("Fight!", true); Sound.beep(true); Sound.say("fight"); } await wait(850 * speed); if (id !== run) return;
@@ -221,9 +221,8 @@ async function start(replay, guess) {
     const m = matchup(t.att, t.def, state.arena).notes.sort((a, b) => Math.abs(b.m - 1) - Math.abs(a.m - 1))[0]; t.note = t.special && m ? m.text : "";
     if (!skipping) $("call").textContent = "";
     await maneuver(t, i); if (id !== run) return;
-    if (t.special && !skipping) { const line = `move-${t.att.id}`; say(`${t.att.move}!`); Sound.say(line);
-      // Let the announcer finish shouting the name before the move lands
-      await wait(Math.max(620, (Sound.length(line) - .4) * 1000 * Math.min(speed, 1))); if (id !== run) return; if (!skipping) Sound.cry(t.att.id); Sound.power(t.att.hit, speed); }
+    // The name, the shout, the sound and the move all start together
+    if (t.special && !skipping) { say(`${t.att.move}!`); Sound.say(`move-${t.att.id}`, 1.9); Sound.power(t.att.hit, speed, .7); }
     else if (!skipping) { Sound.swish(); after(60, () => i % 3 === 0 && Sound.cry(t.att.id)); }
     const c = context(s, t); el.style.zIndex = 3;
     if (calm.matches) { c.hit(); await wait(700); } else await (t.special ? ATTACKS[t.att.id](c) : basicAttack(c, t.att));
@@ -243,21 +242,20 @@ async function finish(res, id) {
   for (const m of [mv, win]) m.getAnimations().forEach(a => a.cancel());
   for (const f of [lose, $("f" + w)]) { f.classList.remove("hurt", "shift"); f.style.zIndex = ""; } face("L"); face("R");
   setHP(l, 0); setHP(w, res.left);
-  lose.classList.add("out"); Sound.cry(res.loser.id, true);
+  lose.classList.add("out"); const lag = yelled ? 250 : 900; if (!yelled) Sound.yell(res.loser.id); // let the scream be heard before the fanfare
   const fall = res.loser.tags.includes("rooted") ? [[0,0,0,1,1,1],[0,.06,8,1.05,.8,1],[0,.12,12,1.05,.62,.7]] : [[0,0,0,1,1,1],[.05,-.12,20,1,1,1],[.1,.02,82,.85,.85,.7]];
   mv.animate(frames(fall, 300, d, place(l).h), {duration: calm.matches ? 1 : 900, fill: "forwards", easing: "ease-in"});
-  say(`${res.winner.name} wins!`); tell(`${res.loser.name} is out of energy`); Sound.fanfare(); setTimeout(() => id === run && Sound.say(res.winner.id), 650);
+  say(`${res.winner.name} wins!`); tell(`${res.loser.name} is out of energy`); setTimeout(() => id === run && Sound.fanfare(), lag); setTimeout(() => id === run && Sound.say(res.winner.id), lag + 650);
   if (!calm.matches) {
     win.animate(frames([[0,0,0,1,1],[0,0,0,1.1,.85],[0,-.28,0,.95,1.08],[0,0,0,1.08,.9],[0,-.18,0,.97,1.05],[0,0,0,1,1]], 1, 1, place(w).h), {duration: 1100, easing: "ease-in-out"});
     const p = place(w), [k, c] = STUFF[res.winner.id]; FX.emit(k, p.x, p.y, 50, {a: -Math.PI / 2, spread: 2.4, v: [200, 560], c, s: [4, 10], life: [.8, 1.7]}); FX.emit("star", p.x, p.y, 16, {a: -Math.PI / 2, spread: 2.4, v: [200, 520], c: ["#ffd21f", "#fff"], s: [6, 12], life: [.8, 1.6]});
   }
-  await new Promise(r => setTimeout(r, calm.matches ? 0 : 2400)); if (id !== run) return;
+  await new Promise(r => setTimeout(r, calm.matches ? 0 : 2300 + lag)); if (id !== run) return;
   await travel({L: 0, R: 0}, 1); mv.getAnimations().forEach(a => a.finish());
   $("winner").textContent = `${res.winner.name} wins`;
   $("twist").hidden = !res.struck;
   if (res.struck) { const usual = battle(byId[state.L], byId[state.R], state.arena).winner, n = CHALLENGES[res.struck.id].name.toLowerCase(); $("twist").textContent = usual === res.winner ? `Environmental challenge: ${n}. ${usual.name} would have won without it too.` : `Environmental challenge: ${n}. It changed the result! ${usual.name} would have won without it.`; }
   $("why").innerHTML = res.reasons.map(r => `<li>${r.text}</li>`).join("");
-  $("elsewhere").innerHTML = ARENAS.map(a => { const o = battle(byId[state.L], byId[state.R], a.id); return `<button type="button" data-arena="${a.id}" ${a.id === state.arena ? 'aria-current="true"' : ""}><img src="${art(o.winner)}" alt="">${a.name}<small>${o.winner.name} wins</small></button>`; }).join("");
   Score.verdict($("verdict"), verdict, res); chip(); if (verdict?.kind === "right") Sound.coin(); if (verdict?.kind === "wrong") Sound.miss();
   calmDown(); phase("result"); $("call").textContent = ""; $("result").focus({preventScroll: true});
 }
@@ -308,7 +306,6 @@ for (const box of ["roster", "map"]) $(box).addEventListener("click", e => {
 for (const s of ["L", "R"]) $("f" + s).addEventListener("click", () => { if (body.dataset.phase === "predict") return predict(s); if (body.dataset.phase !== "choose") setup(); state.slot = s; draw(); });
 stage.addEventListener("click", e => { const b = e.target.closest("[data-card]"); if (b) openCard(b.dataset.card); });
 $("arenas").addEventListener("click", e => { const a = e.target.closest("button")?.dataset.arena; if (a) { state.arena = a; draw(); Sound.click(); $("arenas").querySelector(`[data-arena=${a}]`).focus(); } });
-$("elsewhere").addEventListener("click", e => { const a = e.target.closest("button")?.dataset.arena; if (a) { state.arena = a; start(); } });
 $("guess").addEventListener("click", e => { const b = e.target.closest("button"); if (b) predict(b.dataset.side); });
 $("watch").addEventListener("click", () => start()); $("back").addEventListener("click", () => { setup(); $("go").focus({preventScroll: true}); });
 $("chip").addEventListener("click", openBadges);
