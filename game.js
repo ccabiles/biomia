@@ -153,11 +153,11 @@ function react(c, move, turn, lift, far, B) {
 
 // ---- Running, chasing and luring. The camera pulls back as they spread out. ----
 async function travel(to, ms) {
-  const id = run, from = {...Rig.off}, movers = Object.keys(to).filter(s => Math.abs(to[s] - from[s]) > .05);
+  const id = run, from = {...Rig.off}, movers = Object.keys(to).filter(s => Math.abs(to[s] - from[s]) > .05), hopping = movers.filter(s => !$("f" + s).classList.contains("out")); // a knocked-out creature stays down
   if (!movers.length) return;
   if (!skipping && !calm.matches) {
     const dur = ms / speed;
-    for (const s of movers) {
+    for (const s of hopping) {
       const c = byId[state[s]], el = $("f" + s).firstElementChild, h = $("f" + s).offsetHeight, hops = Math.max(2, Math.round(ms / 210)), list = [];
       el.getAnimations().forEach(a => a.cancel());
       const roll = c.id === "platyroll" || c.id === "ponpon", fly = c.tags.includes("light"), swim = $("f" + s).classList.contains("swim"), way = Math.sign(to[s] - from[s]);
@@ -261,6 +261,25 @@ async function start(replay, guess) {
   finish(result, id);
 }
 
+// Knocked flat: tips over and comes to rest on its side, touching the ground, until the next battle.
+// Distances are in percent of the creature's box, so it stays put when the arena changes size.
+function topple(s, d) {
+  const f = $("f" + s), img = f.querySelector("img"), nw = img.naturalWidth || 1, nh = img.naturalHeight || 1, k = 1 / Math.max(nw, nh), w = nw * k, h = nh * k;
+  // Tall creatures end up on their side. Wide ones would look upright that way, so they roll onto their back.
+  const deg = (nw / nh > 1.095 ? 172 : 102) * d, a = deg * Math.PI / 180, z = .88, top = .38 - h; // the box turns around a point 62% of the way down
+  // Find where the turned artwork really ends, so it rests on the ground instead of hovering
+  let pts = [[-w / 2, top], [w / 2, top], [-w / 2, .38], [w / 2, .38]];
+  try {
+    const n = 48, c = document.createElement("canvas"); c.width = c.height = n; const g = c.getContext("2d"); if (f.classList.contains("flip")) { g.translate(n, 0); g.scale(-1, 1); } g.drawImage(img, 0, 0, n, n);
+    const px = g.getImageData(0, 0, n, n).data, solid = []; for (let i = 0; i < n * n; i++) if (px[i * 4 + 3] > 140) solid.push([((i % n + .5) / n - .5) * w, top + ((i / n | 0) + .5) / n * h]); if (solid.length) pts = solid;
+  } catch {}
+  const xs = pts.map(p => (p[0] * Math.cos(a) - p[1] * Math.sin(a)) * z), ys = pts.map(p => (p[0] * Math.sin(a) + p[1] * Math.cos(a)) * z);
+  const x = -(Math.min(...xs) + Math.max(...xs)) / 2, y = .38 - Math.max(...ys);
+  const at = (offset, m, up, r, sc, easing = "ease-in") => ({offset, easing, transform: `translate(${(x * m * 100).toFixed(2)}%,${((y * m - up) * 100).toFixed(2)}%) rotate(${(deg * r).toFixed(1)}deg) scale(${sc})`});
+  const o = {duration: calm.matches ? 1 : 1000, fill: "forwards"}, el = f.firstElementChild;
+  el.animate([at(0, 0, 0, 0, 1, "ease-out"), at(.3, .3, .14, .3, .97), at(.68, 1, 0, 1, z, "ease-out"), at(.82, 1, .05, .95, z), at(1, 1, 0, 1, z)], o);
+}
+
 async function finish(res, id) {
   const w = res.winner === byId[state.L] ? "L" : "R", l = other(w), d = -out(w);
   if (skipping) { Rig.off.L = Rig.off.R = 0; pose(); }
@@ -270,8 +289,7 @@ async function finish(res, id) {
   for (const f of [lose, $("f" + w)]) { f.classList.remove("hurt", "shift"); f.style.zIndex = ""; } face("L"); face("R");
   setHP(l, 0); setHP(w, res.left);
   lose.classList.add("out"); const lag = yelled ? 250 : 900; if (!yelled) Sound.yell(res.loser.id); // let the scream be heard before the fanfare
-  const fall = res.loser.tags.includes("rooted") ? [[0,0,0,1,1,1],[0,.06,8,1.05,.8,1],[0,.12,12,1.05,.62,.7]] : [[0,0,0,1,1,1],[.05,-.12,20,1,1,1],[.1,.02,82,.85,.85,.7]];
-  mv.animate(frames(fall, 300, d, place(l).h), {duration: calm.matches ? 1 : 900, fill: "forwards", easing: "ease-in"});
+  topple(l, d);
   say(`${res.winner.name} wins!`); tell(`${res.loser.name} is out of energy`); setTimeout(() => id === run && Sound.fanfare(), lag); setTimeout(() => id === run && Sound.say(res.winner.id), lag + 650);
   if (!calm.matches) {
     win.animate(frames([[0,0,0,1,1],[0,0,0,1.1,.85],[0,-.28,0,.95,1.08],[0,0,0,1.08,.9],[0,-.18,0,.97,1.05],[0,0,0,1,1]], 1, 1, place(w).h), {duration: 1100, easing: "ease-in-out"});

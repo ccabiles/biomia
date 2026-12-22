@@ -41,7 +41,7 @@ const Score = (() => {
     box.hidden = !o; box.className = o ? o.kind : ""; box.replaceChildren(); if (!o) return;
     const add = (tag, text) => { const e = document.createElement(tag); e.textContent = text; box.append(e); return e; };
     if (o.kind === "right") { add("h3", `You called it! +${o.points} points`); add("p", `Streak: ${o.streak}. Total: ${plural(o.score, "point")}. The next one is worth ${points(o.streak + 1)}.`); if (o.badges.length) box.insertAdjacentHTML("beforeend", `<ul class="medals">${o.badges.map(k => medal(k, true)).join("")}</ul>`); }
-    if (o.kind === "wrong") { add("h3", o.streak ? "Streak over" : "Not this time"); add("p", o.streak ? `You got ${o.streak} in a row and scored ${plural(o.score, "point")}.` : `You picked ${res.loser.name}. Check the reasons below, then try another pair.`); }
+    if (o.kind === "wrong") { add("h3", o.streak ? "Streak over" : "Not this time"); add("p", o.streak ? `You got ${o.streak} in a row and scored ${plural(o.score, "point")}.` : `You picked ${res.loser.name}. Check the reasons, then try another pair.`); }
     if (o.kind === "flipped") { add("h3", "So close!"); add("p", `The ${CHALLENGES[res.struck.id].name.toLowerCase()} flipped the result. No points, but your streak is safe.`); }
     if (o.kind === "known") { add("h3", "Just for fun"); add("p", "You've already seen these two fight during this streak, so this one doesn't score."); }
   }
