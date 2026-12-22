@@ -77,15 +77,13 @@ button:hover{background:#0005}
 #chip{position:absolute;z-index:6;left:16px;bottom:16px;display:flex;align-items:center;gap:8px;height:48px;padding:0 14px 0 11px;background:#fff;color:var(--ink);border-radius:24px;font-variant-numeric:tabular-nums}#chip:hover{background:var(--sun)}
 #chip svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 #verdict{background:#fff;color:var(--ink);border-radius:14px;padding:14px 16px;margin-bottom:14px}#verdict h3{font-size:24px;margin-bottom:4px}#verdict.right{background:var(--leaf)}
-.sign{margin-top:12px}.sign label{display:block;font-weight:700;margin-bottom:6px}.sign div{display:flex;flex-wrap:wrap;gap:8px}
-.sign input{flex:1 1 150px;min-width:0;font:inherit;font-size:18px;min-height:46px;padding:6px 12px;border:2px solid var(--ink);border-radius:12px;background:#fff;color:var(--ink)}
 .medals{list-style:none;padding:0;margin:12px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:14px 10px;text-align:center}
 .medals li{display:grid;justify-items:center;align-content:start;gap:3px;line-height:1.25}
 .medals img{width:68px;height:68px;object-fit:contain;padding:9px;border-radius:50%;background:radial-gradient(#fff3b0,var(--sun));box-shadow:0 0 0 4px #c47a00}
 .medals .locked img{filter:grayscale(1) opacity(.45);background:#dfe4ee;box-shadow:0 0 0 4px #9aa5bd}.medals small{font-size:14px}
-#scores{border:0;border-radius:20px;background:#fff;color:var(--ink);padding:22px clamp(16px,4vw,32px);width:min(94vw,660px);max-height:92dvh;overflow:auto;margin:auto}#scores::backdrop{background:#04123ad9}
-#scores h2{margin-bottom:6px;outline:0}#scores table{width:100%;border-collapse:collapse;margin:12px 0 26px;font-variant-numeric:tabular-nums}#scores th,#scores td{text-align:left;padding:7px 8px;border-bottom:1px solid #d5dcea}#scores :is(th,td):nth-child(n+3){text-align:right}#scores .me{background:var(--sun)}
-#scores .fine{margin:18px 0 12px}#scores .sign{margin-bottom:14px}#scores .tools button:not(.main){background:#e4e9f5;color:var(--ink)}
+#badges{border:0;border-radius:20px;background:#fff;color:var(--ink);padding:22px clamp(16px,4vw,32px);width:min(94vw,660px);max-height:92dvh;overflow:auto;margin:auto}#badges::backdrop{background:#04123ad9}
+#badges h2{margin-bottom:6px;outline:0}
+#badges .fine{margin:18px 0 12px}#badges .tools button:not(.main){background:#e4e9f5;color:var(--ink)}
 [data-phase=fight] #fight{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}
 [data-phase=result] #result{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px clamp(24px,5vw,72px);outline:0}
 [data-phase]:not([data-phase=choose]) #go{display:none}

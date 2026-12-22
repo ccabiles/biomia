@@ -192,7 +192,7 @@ async function challenge(hit, id) {
 
 // Before a battle, the player can predict who will win
 let verdict = null;
-const chip = () => $("chip").lastElementChild.textContent = Score.streak ? `Streak ${Score.streak}: ${Score.score}` : "Scores";
+const chip = () => $("chip").lastElementChild.textContent = Score.streak ? `Streak ${Score.streak}: ${Score.score}` : "Badges";
 function ask() {
   if (Score.known(state.L, state.R)) $("stake").textContent = "You've already seen these two fight during this streak, so this one is just for fun.";
   else $("stake").textContent = Score.streak ? `Streak: ${Score.streak}. A right answer earns ${Score.points(Score.streak + 1)} points.` : `A right answer earns ${Score.points(1)} points and starts a streak.`;
@@ -200,7 +200,7 @@ function ask() {
   closeCards(); state.slot = ""; draw(); phase("predict"); $("predict").focus({preventScroll: true}); $("predict").scrollIntoView({block: "nearest", behavior: calm.matches ? "auto" : "smooth"});
 }
 const predict = s => { Sound.click(); start(false, state[s]); };
-function openScores() { Score.table($("scores")); if (!$("scores").open) $("scores").showModal(); $("scores").scrollTop = 0; }
+function openBadges() { Score.badges($("badges")); if (!$("badges").open) $("badges").showModal(); $("badges").scrollTop = 0; }
 
 let struckBy = null;
 async function start(replay, guess) {
@@ -258,7 +258,7 @@ async function finish(res, id) {
   if (res.struck) { const usual = battle(byId[state.L], byId[state.R], state.arena).winner, n = CHALLENGES[res.struck.id].name.toLowerCase(); $("twist").textContent = usual === res.winner ? `Environmental challenge: ${n}. ${usual.name} would have won without it too.` : `Environmental challenge: ${n}. It changed the result! ${usual.name} would have won without it.`; }
   $("why").innerHTML = res.reasons.map(r => `<li>${r.text}</li>`).join("");
   $("elsewhere").innerHTML = ARENAS.map(a => { const o = battle(byId[state.L], byId[state.R], a.id); return `<button type="button" data-arena="${a.id}" ${a.id === state.arena ? 'aria-current="true"' : ""}><img src="${art(o.winner)}" alt="">${a.name}<small>${o.winner.name} wins</small></button>`; }).join("");
-  Score.verdict($("verdict"), verdict, res, chip); chip(); if (verdict?.kind === "right") Sound.coin(); if (verdict?.kind === "wrong") Sound.miss();
+  Score.verdict($("verdict"), verdict, res); chip(); if (verdict?.kind === "right") Sound.coin(); if (verdict?.kind === "wrong") Sound.miss();
   calmDown(); phase("result"); $("call").textContent = ""; $("result").focus({preventScroll: true});
 }
 
@@ -311,10 +311,10 @@ $("arenas").addEventListener("click", e => { const a = e.target.closest("button"
 $("elsewhere").addEventListener("click", e => { const a = e.target.closest("button")?.dataset.arena; if (a) { state.arena = a; start(); } });
 $("guess").addEventListener("click", e => { const b = e.target.closest("button"); if (b) predict(b.dataset.side); });
 $("watch").addEventListener("click", () => start()); $("back").addEventListener("click", () => { setup(); $("go").focus({preventScroll: true}); });
-$("chip").addEventListener("click", openScores);
-$("scores").addEventListener("click", e => {
-  const b = e.target.closest("[data-do]"); if (e.target === $("scores") || b?.dataset.do === "close") return $("scores").close();
-  if (b?.dataset.do !== "wipe") return; if (b.dataset.sure) { Score.wipe(); openScores(); chip(); } else { b.dataset.sure = 1; b.textContent = "Really erase? This can't be undone"; }
+$("chip").addEventListener("click", openBadges);
+$("badges").addEventListener("click", e => {
+  const b = e.target.closest("[data-do]"); if (e.target === $("badges") || b?.dataset.do === "close") return $("badges").close();
+  if (b?.dataset.do !== "wipe") return; if (b.dataset.sure) { Score.wipe(); openBadges(); chip(); } else { b.dataset.sure = 1; b.textContent = "Really erase? This can't be undone"; }
 });
 $("shuffle").addEventListener("click", () => { const pick = l => l[Math.random() * l.length | 0]; state.L = pick(CREATURES).id; do state.R = pick(CREATURES).id; while (state.R === state.L); state.arena = pick(ARENAS).id; draw(); Sound.click(); });
 $("go").addEventListener("click", ask); $("replay").addEventListener("click", () => start(true));

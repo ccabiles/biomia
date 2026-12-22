@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Biomia battle arena</title>
-<meta name="claude:search" content="Biomia is a creature battle game. Pick two of 27 illustrated card creatures and one of eight habitats, then watch an animated one-on-one fight with health bars. The winner is decided by each creature's features and the environment, with the reasons shown afterward. A full-width illustrated arena sits above a roster of creatures, which can also be seen and picked on a world map of their home regions. Arenas are 3D dioramas with music, and two cards can be opened side by side to compare; a 3D carousel shows all the card art, or a grid shows every card at once; players predict the winner to earn points, streaks, badges and a place in a high score table; about one battle in ten is hit by an environmental challenge such as a flood or eclipse. Similar to a fighting-game character select or trading card battle.">
+<meta name="claude:search" content="Biomia is a creature battle game. Pick two of 27 illustrated card creatures and one of eight habitats, then watch an animated one-on-one fight with health bars. The winner is decided by each creature's features and the environment, with the reasons shown afterward. A full-width illustrated arena sits above a roster of creatures, which can also be seen and picked on a world map of their home regions. Arenas are 3D dioramas with music, and two cards can be opened side by side to compare; a 3D carousel shows all the card art, or a grid shows every card at once; players predict the winner to earn points, streaks and badges; about one battle in ten is hit by an environmental challenge such as a flood or eclipse. Similar to a fighting-game character select or trading card battle.">
 <link rel="icon" type="image/png" sizes="64x64" href="icons/favicon-64.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
@@ -30,7 +30,7 @@
     <canvas id="fx" aria-hidden="true"></canvas>
     <p id="call" aria-live="polite"></p>
     <button id="go" type="button">Battle</button>
-    <button id="chip" type="button" aria-label="High scores and badges"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 5H3.5c0 3.500 1.500 5 3.800 5M17 5h3.500c0 3.500-1.500 5-3.800 5M12 14v4M8 20h8"/></svg><span></span></button>
+    <button id="chip" type="button" aria-label="Badges and streak"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 5H3.5c0 3.500 1.500 5 3.800 5M17 5h3.500c0 3.500-1.500 5-3.800 5M12 14v4M8 20h8"/></svg><span></span></button>
     <div id="sound" role="group" aria-label="Sound">
       <button id="music" type="button" aria-label="Music"><svg viewBox="0 0 24 24"><path d="M9 18.5V5l11-2v13"/><circle cx="6.2" cy="18.5" r="2.8"/><circle cx="17.2" cy="16" r="2.8"/><path class="off" d="M3 3l18 18"/></svg></button>
       <button id="effects" type="button" aria-label="Battle sounds"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h4l5 4.5V5L8 9.5z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M3 3l18 18"/></svg></button>
@@ -89,7 +89,7 @@
 <aside class="card" id="cardL" aria-label="Left fighter's card" hidden></aside>
 <aside class="card" id="cardR" aria-label="Right fighter's card" hidden></aside>
 
-<dialog id="scores" aria-label="High scores and badges"></dialog>
+<dialog id="badges" aria-label="Badges"></dialog>
 <dialog id="big" aria-label="Card"><button type="button" aria-label="Close card"><img alt="" width="720" height="1008"></button></dialog>
 
 <script src="data.js"></script>
