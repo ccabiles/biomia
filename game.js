@@ -264,6 +264,19 @@ async function challenge(hit, id) {
 
 // Before a battle, the player can predict who will win
 let verdict = null;
+// A button in the style of the logo, like Battle: gold letters on a blue plate with a leaf
+function logoButton(b, emoji, word) {
+  const n = word.length, W = 150 + n * 37, mid = (n - 1) / 2, each = f => [...word].map((_, i) => f((i - mid) / mid)).join(" ");
+  const drop = [...word].map((_, i) => { const y = k => 9 * ((k - mid) / mid) ** 2; return (i ? y(i) - y(i - 1) : y(0)).toFixed(1); }).join(" ");
+  const text = `x="${W / 2 + 34}" y="86" dy="${drop}" rotate="${each(k => (k * 6).toFixed(1))}" text-anchor="middle"`, plate = `M30 20Q${W / 2} 4 ${W - 30} 20Q${W - 9} 24 ${W - 8} 44L${W - 12} 88Q${W - 14} 104 ${W - 34} 107Q${W / 2} 120 34 107Q14 104 12 88L8 44Q9 24 30 20Z`;
+  b.setAttribute("aria-label", word);
+  b.innerHTML = `<svg viewBox="0 0 ${W} 124" aria-hidden="true"><defs><text id="agWord" ${text}>${word}</text><clipPath id="agClip"><text ${text}>${word}</text></clipPath></defs>
+    <path d="${plate}" transform="translate(0 7)" fill="#020c3f"/><path d="${plate}" fill="url(#goBlue)" stroke="url(#goRim)" stroke-width="7"/>
+    <path d="M31 28Q${W / 2} 13 ${W - 31} 28Q${W - 19} 31 ${W - 18} 43Q${W / 2} 25 18 43Q19 31 31 28Z" fill="#fff" opacity=".22"/>
+    <use href="#agWord" y="5" fill="#010a3c" stroke="#010a3c" stroke-width="16"/><use href="#agWord" fill="#05197a" stroke="#05197a" stroke-width="12"/><use href="#agWord" x="1.5" y="3" fill="#f55c00" stroke="#f55c00" stroke-width="2"/><use href="#agWord" x="-1" y="-1.8" fill="#fff" stroke="#fff" stroke-width="2"/><use href="#agWord" fill="url(#goGold)"/>
+    <g clip-path="url(#agClip)"><rect class="shine" x="-70" width="60" height="124" fill="url(#goShine)"/></g>
+    <text class="emoji" x="52" y="84" text-anchor="middle" transform="rotate(-8 52 66)">${emoji}</text><use href="#goLeafShape" transform="translate(${W - 52} 40) scale(.9)"/></svg>`;
+}
 const chip = () => $("chip").lastElementChild.textContent = Score.streak ? `Streak ${Score.streak}: ${Score.score}` : "Badges";
 function ask() {
   if (Score.known(state.L, state.R)) $("stake").textContent = "You've already seen these two fight during this streak, so this one is just for fun.";
@@ -291,7 +304,7 @@ async function start(replay, guess, why) {
   closeCards(); calmDown(); state.slot = ""; draw(); FX.clear(); FX.setSpeed(speed); phase("fight"); scrollTo({top: 0, behavior: calm.matches ? "auto" : "smooth"});
   const L = byId[state.L], R = byId[state.R], result = battle(L, R, state.arena, struckBy);
   verdict = Score.settle(guess, result, state.arena, why); if (replay !== true) Cup.record(result, guess);
-  $("again").innerHTML = Cup.playing ? '<span aria-hidden="true">🏆</span> Bracket' : '<span aria-hidden="true">🥊</span> New battle';
+  Cup.playing ? logoButton($("again"), "🏆", "Bracket") : logoButton($("again"), "🥊", "New battle");
   for (const k of [result.winner.id, `move-${L.id}`, `move-${R.id}`]) Sound.preload(k); yelled = false; Sound.loadVoices(L.id); Sound.loadVoices(R.id);
   tell(`${L.name} against ${R.name} in the ${arenaById[state.arena].name.toLowerCase()} arena`);
   for (const n of ["3", "2", "1"]) { if (!skipping) { say(n, true); Sound.beep(); Sound.say(n); } await wait(800 * speed); if (id !== run) return; }
