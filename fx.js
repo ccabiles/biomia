@@ -11,6 +11,7 @@ const FX = (() => {
   const LOOK = {
     drop: s => { x.beginPath(); x.moveTo(0, -s * 1.6); x.quadraticCurveTo(s * 1.4, s * .4, 0, s); x.quadraticCurveTo(-s * 1.4, s * .4, 0, -s * 1.6); x.fill(); x.fillStyle = "#fff"; dot(s * .22, -s * .3, s * .1); },
     dust: s => dot(s),
+    pixel: s => { x.rotate(0); x.fillRect(-s, -s, s * 2, s * 2); },
     leaf: s => { x.beginPath(); x.moveTo(-s * 1.6, 0); x.quadraticCurveTo(0, -s * 1.2, s * 1.6, 0); x.quadraticCurveTo(0, s * 1.2, -s * 1.6, 0); x.fill(); },
     spine: s => poly(s * 3, 0, -s * 1.6, -s * .55, -s * 1.6, s * .55),
     flake: s => { x.lineWidth = Math.max(1, s * .28); x.strokeStyle = x.fillStyle; for (let i = 0; i < 3; i++) { x.rotate(T / 6); x.beginPath(); x.moveTo(-s, 0); x.lineTo(s, 0); x.stroke(); } },
@@ -45,6 +46,28 @@ const FX = (() => {
   // Something thrown in an arc; resolves nothing, just draws
   const lob = (kind, x1, y1, x2, y2, up, s, c, ms) => shape(ms, (x, t) => { x.translate(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t - Math.sin(t * Math.PI) * up); x.rotate(t * 9); x.fillStyle = c; LOOK[kind](s); });
 
+  // A creature beaming in: landing pad, column of light with rings of data, then the bolt itself.
+  // t runs 0 to 1, land = when the bolt hits the ground, p = where the creature stands
+  function warp(x, t, land, p, tint) {
+    const clamp = v => Math.max(0, Math.min(1, v)), w = Math.max(70, p.w), y = p.floor - 4, open = 1 - (1 - clamp(t / .14)) ** 3, shut = clamp((t - land) / .34), oval = (r, py = y) => { x.beginPath(); x.ellipse(p.x, py, Math.max(.1, r), Math.max(.1, r * .24), 0, 0, T); };
+    x.globalCompositeOperation = "lighter"; x.lineCap = "butt";
+    // Column of light, narrowing away after the landing
+    const cw = w * .4 * open * (1 - shut) ** 2;
+    if (cw > 1) {
+      const g = x.createLinearGradient(p.x - cw, 0, p.x + cw, 0); g.addColorStop(0, "#5ce1ff00"); g.addColorStop(.18, "#5ce1ff88"); g.addColorStop(.5, "#c9f7ff55"); g.addColorStop(.82, "#5ce1ff88"); g.addColorStop(1, "#5ce1ff00");
+      x.globalAlpha = .9; x.fillStyle = g; x.fillRect(p.x - cw, 0, cw * 2, y);
+      x.lineWidth = 4; x.strokeStyle = "#d6faff"; for (let i = 0; i < 6; i++) { const q = (t * 2.6 + i / 6) % 1; x.globalAlpha = .75 * Math.sin(q * Math.PI); oval(cw * .85, q * y); x.stroke(); }
+    }
+    // Landing pad: glowing disc with spinning segments
+    const fade = 1 - clamp((t - .72) / .28); x.globalAlpha = .5 * open * fade; x.fillStyle = "#38c8ff"; oval(w * .5 * open); x.fill();
+    x.globalAlpha = open * fade; x.lineWidth = 5; for (const [r, d, c] of [[.56, 1, "#8df0ff"], [.4, -1, "#fff"]]) { x.strokeStyle = c; x.setLineDash([w * .14, w * .07]); x.lineDashOffset = t * w * 2 * d; oval(w * r * open); x.stroke(); } x.setLineDash([]);
+    // The bolt drops, then bursts against the ground
+    const k = clamp((t - land * .5) / (land * .5));
+    if (k > 0 && k < 1) { const by = -p.h * .4 + (y + p.h * .4) * k ** 1.6, bw = w * .11, tail = p.h * 1.3, g = x.createLinearGradient(0, by - tail, 0, by); g.addColorStop(0, "#5ce1ff00"); g.addColorStop(.6, tint); g.addColorStop(1, "#fff"); x.globalAlpha = 1; x.fillStyle = g; x.beginPath(); x.roundRect(p.x - bw, by - tail, bw * 2, tail, bw); x.fill(); x.fillStyle = "#fff"; x.beginPath(); x.roundRect(p.x - bw * .5, by - tail * .55, bw, tail * .55, bw * .5); x.fill(); }
+    const b = clamp((t - land) / .36);
+    if (b > 0 && b < 1) { const e = 1 - (1 - b) ** 3; x.globalAlpha = 1 - b; x.strokeStyle = "#fff"; x.lineWidth = 12 * (1 - b) + 1; oval(w * (.3 + e * .85)); x.stroke(); const r = p.h * .75, g = x.createRadialGradient(p.x, y - p.h * .3, 0, p.x, y - p.h * .3, r); g.addColorStop(0, "#ffffff"); g.addColorStop(.35, "#5ce1ff99"); g.addColorStop(1, "#5ce1ff00"); x.globalAlpha = (1 - b) ** 2 * .85; x.fillStyle = g; x.fillRect(p.x - r, y - p.h * .3 - r, r * 2, r * 2); }
+  }
+
   const AIR = {
     desert: ["dust", 5, {a: 0, spread: .3, v: [60, 170], g: 0, life: [2, 4], s: [1, 2.4], c: ["#ffe3b0"]}], savanna: ["dust", 2, {a: -.3, spread: .8, v: [10, 40], g: 0, life: [3, 5], s: [1, 2.4], c: ["#fff3b8"]}],
     rainforest: ["leaf", 1, {a: 1.4, spread: .8, v: [30, 60], g: 0, life: [5, 8], s: [3, 5], spin: 2, c: ["#7ccf6a", "#c6e36a"]}], mangrove: ["glow", 1, {v: [6, 24], g: 0, life: [3, 5], s: [2, 4], c: ["#f6ff9a"]}],
@@ -74,5 +97,5 @@ const FX = (() => {
     for (const s of shapes) { x.save(); s.draw(x, s.t); x.restore(); }
   }
   requestAnimationFrame(frame);
-  return {emit, shape, ring, bolt, slash, flash, night, jaws, roots, spikes, beam, tornado, lob, R, setSpeed: v => speed = v, setLooks: l => looks = l, setWeather(id) { if (id) { weather = {id, on: true}; power = clock = 0; } else if (weather) weather.on = false; }, setAir: a => ambient = a, clear: () => { parts = []; shapes = []; weather = null; }};
+  return {emit, shape, warp, ring, bolt, slash, flash, night, jaws, roots, spikes, beam, tornado, lob, R, setSpeed: v => speed = v, setLooks: l => looks = l, setWeather(id) { if (id) { weather = {id, on: true}; power = clock = 0; } else if (weather) weather.on = false; }, setAir: a => ambient = a, clear: () => { parts = []; shapes = []; weather = null; }};
 })();

@@ -26,6 +26,32 @@ function pose() {
 }
 new ResizeObserver(pose).observe(stage);
 
+// ---- Entrance: a new pick beams down into the arena as a bolt of light ----
+// If the arena is scrolled out of view, the creature waits and drops in once it can be seen.
+const shown = {}, waiting = new Set(), turnOf = {L: 0, R: 0}; let inSight = true;
+const DROP = 1150, LAND = .4; // total time in ms, and the moment it touches down
+new IntersectionObserver(([e]) => { inSight = e.intersectionRatio > .45; if (inSight) [...waiting].forEach((s, i) => setTimeout(() => waiting.has(s) && enter(s), i * 260)); }, {threshold: [0, .45, .5, 1]}).observe(stage);
+function release(s) { turnOf[s]++; waiting.delete(s); const mv = $("f" + s).firstElementChild; mv.style.opacity = ""; mv.getAnimations({subtree: true}).forEach(a => a.id === "enter" && a.cancel()); }
+async function enter(s) {
+  release(s); if (calm.matches) return;
+  const mine = turnOf[s], f = $("f" + s), mv = f.firstElementChild, img = mv.firstElementChild, id = state[s], cols = STUFF[id][1];
+  mv.style.opacity = 0;
+  if (!inSight) return waiting.add(s);
+  await Promise.race([img.decode().catch(() => {}), new Promise(r => setTimeout(r, 900))]);
+  if (mine !== turnOf[s]) return;
+  mv.style.opacity = ""; Sound.enter();
+  const drop = f.offsetHeight * .38, o = {duration: DROP, id: "enter"}, pop = (offset, x, y, opacity = 1) => ({offset, opacity, transform: `translateY(${(1 - y) * drop}px) scale(${x},${y})`}); // feet stay on the ground
+  mv.animate([pop(0, .2, 1.5, 0), pop(LAND, .2, 1.5, 0), pop(LAND + .01, .25, 1.45), pop(.52, 1.28, .66), pop(.65, .9, 1.13), pop(.78, 1.05, .95), pop(1, 1, 1)], o);
+  const lit = "brightness(0) invert(1) drop-shadow(0 0 14px #5ce1ff)";
+  img.animate([{offset: 0, filter: lit}, {offset: .6, filter: lit}, {offset: .6, filter: "brightness(7) invert(0) drop-shadow(0 0 14px #5ce1ff)"}, {offset: .8, filter: "brightness(1.7) invert(0) drop-shadow(0 0 10px #5ce1ff)"}, {offset: 1, filter: "brightness(1) invert(0) drop-shadow(0 0 0 #5ce1ff00)"}], o);
+  const t0 = performance.now(); FX.shape(DROP * 1.6, x => { const t = (performance.now() - t0) / DROP; if (mine === turnOf[s] && t < 1) FX.warp(x, t, LAND, place(s), cols[0]); });
+  setTimeout(() => {
+    if (mine !== turnOf[s]) return; const p = place(s), up = {a: -Math.PI / 2, spread: 1.5, g: 380, life: [.4, 1]};
+    FX.emit("pixel", p.x, p.floor - 8, 26, {...up, v: [140, 480], s: [3, 7], spin: 0, box: 18, c: ["#fff", "#5ce1ff", "#b8f4ff", ...cols]});
+    FX.emit("dust", p.x, p.floor, 14, {...up, spread: 2.9, v: [80, 240], g: 60, s: [4, 9], c: ["#ffffff88"]}); Sound.cry(id);
+  }, DROP * LAND);
+}
+
 // ---- Drawing ----
 let drawn = "";
 const face = (s, away) => $("f" + s).classList.toggle("flip", ((s === "L") === (byId[state[s]].face === "left")) !== !!away);
@@ -36,17 +62,18 @@ function draw() {
     document.documentElement.style.setProperty("--ground", GROUND[drawn]);
     FX.clear(); FX.setAir(drawn); window.World?.set(drawn); Sound.setArena(drawn);
   }
-  Rig.off.L = Rig.off.R = 0;
+  Rig.off.L = Rig.off.R = 0; const fresh = [];
   for (const s of ["L", "R"]) {
     const c = byId[state[s]], f = $("f" + s), img = f.querySelector("img");
     if (img.getAttribute("src") !== art(c)) img.src = art(c);
+    if (shown[s] !== c.id) { shown[s] = c.id; fresh.push(s); }
     f.className = "fighter" + (c.tags.includes("fish") || state.arena === "marine" && !c.tags.includes("rooted") ? " swim" : "") + (state.slot === s ? " on" : ""); face(s);
     f.setAttribute("aria-label", `${s === "L" ? "Left" : "Right"} fighter: ${c.name}. Select to change.`);
-    f.firstElementChild.getAnimations().forEach(a => a.cancel());
+    f.firstElementChild.getAnimations().forEach(a => a.id === "enter" || a.cancel());
     $("hud" + s).innerHTML = `<div class="top"><b>${c.name}</b><span></span></div><div class="bar"><i class="lag"></i><i class="hp"></i></div><button type="button" data-card="${s}">View card</button>`;
     setHP(s, c.hp);
   }
-  pose();
+  pose(); fresh.forEach((s, i) => { release(s); if (!calm.matches) $("f" + s).firstElementChild.style.opacity = 0; const n = turnOf[s]; setTimeout(() => n === turnOf[s] && enter(s), i * 260); }); // two at once land one after the other
   $("arenas").innerHTML = ARENAS.map(a => `<button type="button" data-arena="${a.id}" aria-pressed="${a.id === state.arena}">${a.name}</button>`).join("");
   document.querySelectorAll("#roster button, #map button").forEach(b => { const on = [state.L, state.R].includes(b.dataset.id); b.classList.toggle("picked", on); b.setAttribute("aria-pressed", on); b.dataset.pick = state.L === b.dataset.id ? "Left" : state.R === b.dataset.id ? "Right" : ""; });
   $("hint").textContent = `Choosing the ${state.slot === "L" ? "left" : "right"} fighter`;
@@ -59,7 +86,7 @@ function setHP(s, v) {
   hud.querySelectorAll("i").forEach(i => i.style.transform = `scaleX(${k})`);
   hud.querySelector(".hp").className = "hp" + (k < .25 ? " low" : k < .55 ? " mid" : "");
 }
-function phase(p) { body.dataset.phase = p; Sound.setFight(p === "fight"); pose(); }
+function phase(p) { if (p === "fight") { release("L"); release("R"); } body.dataset.phase = p; Sound.setFight(p === "fight"); pose(); }
 function say(t, count) { const e = $("call"); e.textContent = t; e.className = count ? "count" : ""; void e.offsetWidth; e.classList.add("pop"); }
 const tell = t => { if (!skipping) $("story").textContent = t; };
 
@@ -302,7 +329,7 @@ for (const box of ["roster", "map"]) $(box).addEventListener("click", e => {
   const id = e.target.closest("button")?.dataset.id; if (!id) return;
   const s = state.slot || "L", o = other(s);
   if (state[o] === id) state[o] = state[s];
-  state[s] = id; state.slot = o; draw(); Sound.click(); Sound.cry(id);
+  state[s] = id; state.slot = o; draw(); Sound.click();
 });
 for (const s of ["L", "R"]) $("f" + s).addEventListener("click", () => { if (body.dataset.phase === "predict") return predict(s); if (body.dataset.phase !== "choose") setup(); state.slot = s; draw(); });
 stage.addEventListener("click", e => { const b = e.target.closest("[data-card]"); if (b) openCard(b.dataset.card); });

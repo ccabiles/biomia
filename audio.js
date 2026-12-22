@@ -172,6 +172,12 @@ const Sound = (() => {
   const weather = kind => { if (!ready()) return; const t = ctx.currentTime + .02; for (let i = 0; i < 4; i++) tone(t + i * .16, i % 2 ? 660 : 880, i % 2 ? 660 : 880, .12, .2, "square", {lp: [1800, 1500]}); WEATHER[kind](t + .5); };
   const step1 = () => { if (!ready()) return; const t = ctx.currentTime; tone(t, 120, 60, .07, .3); noise(t, 900, 300, .06, .2, "lowpass"); };
   const swish = () => ready() && whoosh(ctx.currentTime, .22, .22);
+  // Beaming in: power-up hum, falling zap, thud, then a quick digital sparkle
+  const enter = () => {
+    if (!ready()) return; const t = ctx.currentTime, l = t + .46;
+    tone(t, 140, 420, .2, .1, "sawtooth", {lp: [500, 2400]}); tone(t + .23, 2400, 180, .2, .16, "square", {lp: [6000, 900]}); noise(t + .2, 6000, 700, .24, .16);
+    tone(l, 170, 42, .24, .55); noise(l, 2600, 300, .13, .3, "lowpass"); [784, 1047, 1319, 1760, 2093].forEach((f, i) => tone(l + .05 + i * .045, f, f, i === 4 ? .28 : .06, .09, "square", {lp: [5000, 2500]}));
+  };
   const click = () => ready() && tone(ctx.currentTime, 660, 880, .06, .12, "triangle");
   const coin = () => { if (!ready()) return; const t = ctx.currentTime; [988, 1319, 1568, 2093].forEach((f, i) => tone(t + i * .08, f, f, i === 3 ? .5 : .12, .16, "square", {lp: [5000, 2000]})); };
   const miss = () => { if (!ready()) return; const t = ctx.currentTime; [392, 370, 349, 262].forEach((f, i) => tone(t + i * .17, f, f * .97, i === 3 ? .6 : .15, .2, "sawtooth", {lp: [1500, 500]})); };
@@ -187,7 +193,7 @@ const Sound = (() => {
   document.addEventListener("visibilitychange", () => ctx && (document.hidden ? ctx.suspend() : ctx.resume()));
   for (const e of ["pointerup", "keydown", "click"]) addEventListener(e, init, true);
   return {
-    on, cry, yell, loadVoices, hit, power, swish, footstep: step1, weather, click, coin, miss, beep, fanfare, say, preload: k => ctx && load(k),
+    on, cry, yell, loadVoices, hit, power, swish, footstep: step1, weather, click, enter, coin, miss, beep, fanfare, say, preload: k => ctx && load(k),
     setArena(a) { if (a !== arena) { arena = a; step = 0; } }, setFight(f) { fighting = f; },
     toggle(k) { on[k] = !on[k]; try { localStorage.setItem("biomia-sound", JSON.stringify(on)); } catch {} if (ctx) ramp(k === "music" ? musicBus : fxBus, on[k] ? VOL[k] : 0, .1); return on[k]; },
     // Used only for checking sound offline
