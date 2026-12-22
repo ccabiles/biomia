@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Biomia battle arena</title>
+<meta name="claude:search" content="Biomia is a creature battle game. Pick two of 27 illustrated card creatures and one of eight habitats, then watch an animated one-on-one fight with health bars. The winner is decided by each creature's features and the environment, with the reasons shown afterward. A full-width illustrated arena sits above a roster of creatures, which can also be seen and picked on a world map of their home regions. Similar to a fighting-game character select or trading card battle.">
+<link rel="icon" href="logo.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-phase="choose">
+<main>
+  <h1 class="sr">Biomia battle arena</h1>
+  <section id="stage" aria-label="Arena">
+    <div id="scene" aria-hidden="true"></div>
+    <img id="logo" src="logo.webp" alt="Biomia" width="720" height="240">
+    <div class="hud" id="hudL"></div>
+    <div class="hud" id="hudR"></div>
+    <button class="fighter" id="fL" type="button"><span class="mv"><img alt=""></span></button>
+    <button class="fighter" id="fR" type="button"><span class="mv"><img alt=""></span></button>
+    <canvas id="fx" aria-hidden="true"></canvas>
+    <p id="call" aria-live="polite"></p>
+    <button id="go" type="button">Battle</button>
+  </section>
+
+  <section id="choose" aria-label="Set up the battle">
+    <div class="row">
+      <h2 id="arenaH">Arena</h2>
+      <div id="arenas" role="group" aria-labelledby="arenaH"></div>
+    </div>
+    <div class="row">
+      <h2 id="rosterH">Creatures</h2>
+      <div class="tools"><p id="hint"></p><div class="seg" role="group" aria-label="Show creatures as"><button id="asGrid" type="button">Grid</button><button id="asMap" type="button">World map</button></div><button id="shuffle" type="button">Surprise me</button></div>
+    </div>
+    <div id="roster" role="group" aria-labelledby="rosterH"></div>
+    <div id="mapBox" hidden><div id="map" role="group" aria-label="World map of Biomia"><img src="map.webp" alt="" width="1491" height="1055"></div></div>
+  </section>
+
+  <section id="fight" aria-label="Battle controls">
+    <button id="speed" type="button" aria-pressed="false">Double speed</button>
+    <button id="skip" type="button">Skip to result</button>
+  </section>
+
+  <section id="result" aria-label="Result" tabindex="-1">
+    <div>
+      <h2 id="winner"></h2>
+      <ul id="why"></ul>
+      <div class="tools"><button id="again" class="main" type="button">New battle</button><button id="replay" type="button">Watch again</button></div>
+    </div>
+    <div>
+      <h3>Same rivals, other arenas</h3>
+      <div id="elsewhere"></div>
+    </div>
+  </section>
+</main>
+
+<dialog id="card" aria-labelledby="cardName">
+  <button id="cardX" type="button" aria-label="Close">Close</button>
+  <img id="cardImg" alt="" width="720" height="1008">
+  <div>
+    <h2 id="cardName"></h2>
+    <p id="cardHome"></p>
+    <div id="cardMap" aria-hidden="true"><div><img src="map.webp" alt="" loading="lazy"><img alt="" id="cardPin"></div></div>
+    <div id="cardStats"></div>
+    <h3>Adaptations</h3>
+    <ul id="cardTraits"></ul>
+    <p id="cardMove"></p>
+    <div class="tools"><button id="cardPrev" type="button">Previous</button><button id="cardNext" type="button">Next</button></div>
+  </div>
+</dialog>
+
+<script src="data.js"></script>
+<script src="rules.js"></script>
+<script src="scenes.js"></script>
+<script src="fx.js"></script>
+<script src="attacks.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
