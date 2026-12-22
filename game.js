@@ -84,6 +84,7 @@ function setHP(s, v) {
   const c = byId[state[s]], k = v / c.hp, hud = $("hud" + s);
   hud.querySelector("span").textContent = `${v} HP`;
   hud.querySelectorAll("i").forEach(i => i.style.transform = `scaleX(${k})`);
+  if (body.dataset.phase === "fight" && v && k <= .3) Sound.setDanger(true); // the music speeds up when someone is nearly out
   hud.querySelector(".hp").className = "hp" + (k < .25 ? " low" : k < .55 ? " mid" : "");
 }
 function phase(p) { if (p === "fight") { release("L"); release("R"); } body.dataset.phase = p; Sound.setFight(p === "fight"); pose(); }

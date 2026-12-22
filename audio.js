@@ -1,7 +1,7 @@
 // All sound. Music and effects are played by a small built-in synthesizer; only the
 // announcer is recorded (voice/*.mp3).
 const Sound = (() => {
-  let ctx, master, musicBus, fxBus, verb, noiseBuf, hitBus, timer, song = null, step = 0, nextT = 0, fighting = false, arena = "savanna";
+  let ctx, master, musicBus, fxBus, verb, noiseBuf, hitBus, gtrBus, timer, song = null, step = 0, nextT = 0, fighting = false, arena = "savanna";
   const on = {music: true, fx: true}, voices = {};
   try { Object.assign(on, JSON.parse(localStorage.getItem("biomia-sound") || "{}")); } catch {}
   const VOL = {music: .5, fx: .8};
@@ -22,6 +22,8 @@ const Sound = (() => {
     // Hits run through overdrive for grit, plus one quick echo for size
     hitBus = ctx.createWaveShaper(); const curve = new Float32Array(1024); for (let i = 0; i < 1024; i++) curve[i] = Math.tanh((i / 511.5 - 1) * 3.2); hitBus.curve = curve; hitBus.oversample = "2x";
     const hg = ctx.createGain(), echo = ctx.createDelay(.2), eg = ctx.createGain(); hg.gain.value = 1.4; echo.delayTime.value = .062; eg.gain.value = .22; hitBus.connect(hg).connect(fxBus); hg.connect(echo).connect(eg).connect(fxBus);
+    // Power chords get their own overdrive, with the harsh top rolled off like a guitar speaker
+    gtrBus = ctx.createWaveShaper(); gtrBus.curve = curve; const cab = ctx.createBiquadFilter(), gg = ctx.createGain(); cab.type = "lowpass"; cab.frequency.value = 3000; gg.gain.value = .16; gtrBus.connect(cab).connect(gg).connect(musicBus);
     const n = ctx.sampleRate; noiseBuf = ctx.createBuffer(1, n * 2, n); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const ir = ctx.createBuffer(2, n * 2.4, n); for (let ch = 0; ch < 2; ch++) { const q = ir.getChannelData(ch); for (let i = 0; i < q.length; i++) q[i] = (Math.random() * 2 - 1) * (1 - i / q.length) ** 3.2; }
     verb = ctx.createConvolver(); verb.buffer = ir; const wet = ctx.createGain(); wet.gain.value = .32; verb.connect(wet).connect(musicBus);
@@ -42,51 +44,89 @@ const Sound = (() => {
     s.connect(f).connect(env(t, a, peak, d, bus)); s.start(t, Math.random()); s.stop(t + a + d + .02);
   }
 
-  // ---- Music ----
+  // Several oscillators sharing one filter and one envelope: a rich sound that stays cheap on slow computers
+  function voice(t, f, d, peak, parts, {bus = musicBus, a = .004, lp, vib, send = 0} = {}) {
+    let e = env(t, a, peak, d, bus); if (send) { const g = ctx.createGain(); g.gain.value = send; e.connect(g).connect(verb); }
+    if (lp) { const q = ctx.createBiquadFilter(); q.type = "lowpass"; q.frequency.setValueAtTime(lp[0], t); q.frequency.exponentialRampToValueAtTime(lp[1], t + a + d); q.connect(e); e = q; }
+    let l; if (vib) { l = ctx.createOscillator(); const g = ctx.createGain(); l.frequency.value = vib[0]; g.gain.value = vib[1]; l.connect(g); l.start(t); l.stop(t + a + d); l = g; }
+    for (const [ratio, type, amount] of parts) { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f * ratio; if (l) l.connect(o.frequency); if (amount === 1) o.connect(e); else { const g = ctx.createGain(); g.gain.value = amount; o.connect(g).connect(e); } o.start(t); o.stop(t + a + d + .02); }
+  }
+
+  // ---- Music: fast arcade themes, one per arena ----
+  const M = o => ({bus: musicBus, ...o});
   const INST = {
-    pluck: (t, f, d, v) => { tone(t, f, f, .5, .2 * v, "sawtooth", {bus: musicBus, lp: [f * 7, f * 1.2]}); tone(t, f * 2, f * 2, .18, .07 * v, "triangle", {bus: verb}); },
-    marimba: (t, f, d, v) => { tone(t, f, f, .42, .34 * v, "sine", {bus: musicBus, a: .002}); tone(t, f * 4, f * 4, .09, .1 * v, "sine", {bus: musicBus, a: .001}); tone(t, f, f, .3, .1 * v, "sine", {bus: verb}); },
-    flute: (t, f, d, v) => { for (const b of [musicBus, verb]) tone(t, f, f, d * 1.05, .17 * v, "triangle", {bus: b, a: .05, vib: [5.2, f * .008]}); noise(t, f * 2, f * 2, .12, .025 * v, "bandpass", {bus: musicBus, q: 3}); },
-    bell: (t, f, d, v) => { for (const [m, g, l] of [[1, .15, 1.8], [2.76, .055, 1.1], [5.4, .025, .5]]) for (const b of [musicBus, verb]) tone(t, f * m, f * m, l, g * v, "sine", {bus: b, a: .003}); },
-    brass: (t, f, d, v) => { for (const x of [.996, 1.004]) tone(t, f * x, f * x, d, .085 * v, "sawtooth", {bus: musicBus, a: .04, lp: [f * 5, f * 1.8]}); tone(t, f, f, d, .06 * v, "sawtooth", {bus: verb, a: .05, lp: [f * 3, f]}); },
-    harp: (t, f, d, v) => { tone(t, f, f, .9, .2 * v, "triangle", {bus: musicBus, a: .003}); tone(t, f, f, .7, .12 * v, "sine", {bus: verb}); },
-    pad: (t, fs, d, v) => { for (const f of fs) for (const x of [.995, 1.005]) { tone(t, f * x, f * x, d * 1.1, .026 * v, "sawtooth", {bus: musicBus, a: .35, lp: [900, 600]}); tone(t, f * x, f * x, d, .014 * v, "sawtooth", {bus: verb, a: .4, lp: [1200, 700]}); } },
-    bass: (t, f, d, v) => tone(t, f, f, d, .3 * v, "triangle", {bus: musicBus, a: .01})
+    // Main tune: a bright, slightly detuned synth lead with vibrato on long notes
+    lead: (t, f, d, v) => voice(t, f, d, .1 * v, [[.995, "sawtooth", 1], [1.005, "sawtooth", 1], [1, "square", .7]], {a: .006, lp: [Math.min(9000, f * 9), f * 3.5], vib: d > .28 && [6, f * .012], send: .3}),
+    // Each arena doubles the tune with its own color
+    pluck: (t, f, d, v) => tone(t, f, f, .22, .2 * v, "sawtooth", M({lp: [f * 9, f * 1.3], a: .002})),
+    marimba: (t, f, d, v) => { tone(t, f, f, .25, .3 * v, "sine", M({a: .002})); tone(t, f * 4, f * 4, .06, .13 * v, "sine", M({a: .001})); },
+    flute: (t, f, d, v) => { tone(t, f, f, d, .17 * v, "triangle", M({a: .02, vib: [6, f * .012]})); noise(t, f * 2, f * 2, .08, .05 * v, "bandpass", M({q: 3})); },
+    bell: (t, f, d, v) => { tone(t, f * 2, f * 2, .5, .1 * v, "sine", M({a: .002})); tone(t, f * 5.4, f * 5.4, .14, .045 * v, "sine", M({a: .001})); tone(t, f * 2, f * 2, .5, .06 * v, "sine", {bus: verb}); },
+    brass: (t, f, d, v) => voice(t, f, d, .1 * v, [[.994, "sawtooth", 1], [1.006, "sawtooth", 1]], {a: .02, lp: [f * 7, f * 2.4]}),
+    harp: (t, f, d, v) => { tone(t, f, f, .35, .22 * v, "triangle", M({a: .002})); tone(t, f * 2, f * 2, .15, .07 * v, "square", M({a: .001, lp: [4000, 900]})); },
+    // Slap bass, and power chords through the overdrive
+    bass: (t, f, d, v) => { voice(t, f, d, .3 * v, [[1, "sawtooth", 1], [1, "sine", .8]], {lp: [f * 14, f * 2.2]}); noise(t, 2600, 1500, .02, .07 * v, "bandpass", M({})); },
+    chord: (t, f, d, v) => voice(t, f, d, .15 * v, [[1, "sawtooth", 1], [1.4983, "sawtooth", 1], [2, "sawtooth", 1]], {bus: gtrBus, lp: [3600, 1500]})
   };
   const DRUM = {
-    k: t => { tone(t, 130, 42, .2, .55, "sine", {bus: musicBus, a: .002}); }, t: t => { tone(t, 190, 95, .22, .32, "sine", {bus: musicBus, a: .002}); noise(t, 900, 400, .05, .08, "bandpass", {bus: musicBus}); },
-    T: t => { tone(t, 95, 48, .5, .6, "sine", {bus: musicBus, a: .003}); noise(t, 300, 120, .18, .2, "lowpass", {bus: verb}); }, s: t => { noise(t, 2200, 1500, .13, .22, "bandpass", {bus: musicBus, q: .6}); tone(t, 220, 150, .09, .12, "triangle", {bus: musicBus}); },
-    h: t => noise(t, 7500, 8500, .045, .07, "highpass", {bus: musicBus}), x: t => noise(t, 5200, 4200, .07, .08, "bandpass", {bus: musicBus, q: 2}), r: t => tone(t, 1250, 900, .04, .11, "square", {bus: musicBus, a: .001}), b: t => { for (const f of [3300, 4700, 6100]) tone(t, f, f, .1, .018, "square", {bus: musicBus, a: .001}); }
+    k: t => { tone(t, 190, 44, .17, .75, "sine", M({a: .001})); noise(t, 3500, 1200, .015, .16, "bandpass", M({})); },
+    s: t => { noise(t, 3200, 1700, .15, .42, "bandpass", M({q: .5})); tone(t, 260, 165, .1, .3, "triangle", M({a: .001})); noise(t, 2600, 1500, .16, .1, "bandpass", {bus: verb}); },
+    h: (t, v = 1) => noise(t, 8500, 9500, .03, .13 * v, "highpass", M({a: .001})), o: t => noise(t, 8000, 7000, .13, .12, "highpass", M({a: .002})),
+    c: t => { noise(t, 6500, 4200, 1.1, .26, "highpass", M({a: .002})); noise(t, 4200, 2500, .5, .12, "bandpass", M({q: .5})); },
+    1: t => tom(t, 260), 2: t => tom(t, 190), 3: t => tom(t, 130),
+    w: t => tone(t, 1300, 950, .04, .16, "square", M({a: .001, lp: [5000, 2000]})), g: t => { tone(t, 420, 330, .1, .24, "sine", M({a: .001})); noise(t, 1800, 1200, .02, .08, "bandpass", M({})); }, G: t => tone(t, 230, 160, .16, .32, "sine", M({a: .001})),
+    b: t => { for (const f of [2100, 3170]) tone(t, f, f, .08, .04, "square", M({a: .001})); }, T: t => { tone(t, 100, 50, .4, .6, "sine", M({a: .002})); noise(t, 400, 150, .12, .2, "lowpass", M({})); }, x: t => noise(t, 5200, 4200, .05, .15, "bandpass", M({q: 2}))
   };
-  // Melodies: 8 bars of 8 half-beats. Numbers are scale steps, "-" holds, "." rests.
+  const tom = (t, f) => { tone(t, f, f * .5, .18, .5, "sine", M({a: .001})); noise(t, 1500, 700, .03, .12, "bandpass", M({})); };
+  // One character is one sixteenth note, 16 to a bar. Tunes: 0-9 then a-e are steps up the scale, "-" holds, "." rests.
+  // Bass: 0 is the chord's root, 4 its fifth, 6 its seventh, 8 the octave. Form: A, A with another ending, B, B.
   const SONGS = {
-    desert: {bpm: 104, root: 50, scale: [0,1,4,5,7,8,10], chords: [0,0,1,0,3,0,6,0], lead: "pluck", second: "flute", mel: "4 - 5 4 3 2 3 - |4 5 4 3 2 1 0 - |1 - 2 3 4 3 2 1 |0 - - - . 4 5 6 |7 - 6 5 6 5 4 - |4 5 4 3 2 - 4 - |6 5 4 3 2 1 2 3 |0 - - - . . . . ", drums: "k..r..k.t..r.r..", fight: "k.hrk.htk.hrt.tt", bass: "x...x.x.", pad: 1},
-    savanna: {bpm: 112, root: 53, scale: [0,2,4,5,7,9,11], chords: [0,3,4,0,5,3,4,0], lead: "marimba", second: "flute", mel: "4 . 4 5 4 2 0 . |3 . 5 7 5 3 . . |4 . 6 8 6 4 . 4 |2 - 0 - . . 0 1 |2 . 4 5 7 5 4 . |5 - 3 - 0 1 3 . |4 6 4 3 1 . 4 . |0 - - - . . . . ", drums: "k.xxt.x.k.xxt.tx", fight: "kxxtkxtxkxxtttsx", bass: "x..x..x.", arp: "marimba"},
-    rainforest: {bpm: 100, root: 45, scale: [0,2,3,5,7,9,10], chords: [0,3,0,6,2,3,6,0], lead: "flute", second: "marimba", mel: "7 - - 8 9 - 8 7 |5 - 7 - 5 - 3 - |4 - - 5 7 - 4 2 |3 - 1 - - - . . |9 - 8 - 7 - 6 - |5 - 7 - 10 - 9 - |8 - 6 - 5 - 3 - |4 - - - - - . . ", drums: "k..xr.x.k..xr.xx", fight: "k.xtk.xtk.xttrtx", bass: "x.x..x..", arp: "marimba"},
-    mangrove: {bpm: 88, root: 40, scale: [0,2,3,5,7,8,10], chords: [0,0,3,0,5,3,4,0], lead: "harp", second: "pluck", mel: "7 . 6 . 4 - . 2 |3 . 2 . 0 - - . |5 . 7 . 8 . 7 5 |4 - - - . . . . |9 - 7 . 5 . 7 . |8 - 7 . 5 - 3 . |4 . 6 . 8 . 6 4 |7 - - - . . . . ", drums: "k...x..xk.k.x..r", fight: "k.xxs.xkk.xxs.tt", bass: "x..xx...", pad: 1, up: 12},
-    boreal: {bpm: 92, root: 50, scale: [0,2,3,5,7,8,10], chords: [0,5,2,6,3,0,4,0], lead: "flute", second: "bell", mel: "4 - 2 - 4 5 4 - |7 - 5 - 4 - 2 - |4 - 6 - 8 - 6 4 |5 - 3 - 1 - . . |3 - 5 - 7 - 8 - |9 - 7 - 4 - 2 - |6 - 5 4 3 - 1 - |0 - - - - - . . ", drums: "b.b.b.b.b.b.b.b.", fight: "k.b.s.b.k.k.s.bs", bass: "x...x...", pad: 1, up: 12},
-    tundra: {bpm: 98, root: 43, scale: [0,2,3,5,7,8,10], chords: [0,5,6,0,3,5,4,0], lead: "brass", second: "flute", mel: "0 - - 2 4 - - 4 |5 - 4 2 0 - 2 - |1 - 3 - 6 - 5 - |4 - - - . . 4 5 |7 - - 7 5 - 3 - |5 - 7 - 9 - 7 - |8 - 6 - 4 - 6 - |7 - - - - - . . ", drums: "T.......T...t...", fight: "T.t.T.ttT.t.sTtt", bass: "x..xx.x.", pad: 1, up: 12},
-    arctic: {bpm: 78, root: 47, scale: [0,2,4,6,7,9,11], chords: [0,1,0,4,5,1,4,0], lead: "bell", second: "flute", mel: "4 - - 7 - - 9 - |8 - - 5 - - . . |4 - 6 - 7 - 9 - |11 - - - 8 - . . |9 - - 7 - - 5 - |3 - 5 - 8 - - - |6 - 8 - 4 - - - |7 - - - - - . . ", drums: "b.......b...b...", fight: "T..bs..bT.T.s.bb", bass: "x.......", pad: 1, up: 12},
-    marine: {bpm: 84, root: 51, scale: [0,2,4,5,7,9,11], chords: [0,5,3,4,2,5,1,4], lead: "bell", second: "harp", mel: "6 - 4 - 2 - 4 - |7 - 6 - 4 - - - |5 - 7 - 9 - 7 - |8 - - - 6 - . . |8 - 6 - 4 - 6 - |9 - 7 - 5 - - - |3 - 5 - 7 - 8 - |6 - - - 4 - . . ", drums: "k.....x.k.....x.", fight: "k.x.s.x.kkx.s.xx", bass: "x.....x.", pad: 1, arp: "harp"}
+    desert: {bpm: 150, root: 50, scale: [0,1,4,5,7,8,10], color: "pluck", A: "4.454.3.2-.2345-|4.432.1.0---0123|1.123.4.5-.54321|0--0.0120---4567", end: "0--0.7.7-------.", B: "7-7.8.7.6-6.5.6.|7-..7898767-5-..|8.8.7.7.6.6.5.4.|4567454323432123", chA: [0,0,1,0], chB: [6,3,1,0],
+      kick: "k..k..k.k..k..k.", snare: "....s.......s..s", hat: "h.hhh.hhh.hhh.ho", perc: "G..g..g.G.g.g.gg", bass: "0.00.0800.00.846", stab: "x..x..x.....x.x."},
+    savanna: {bpm: 144, root: 53, scale: [0,2,4,5,7,9,11], color: "marimba", A: "4.4.5.4-..2.0.2.|3.3.5.7-..5.3.5.|4.4.6.8-..6.4.6.|7--5.4.2.0--.012", end: "7--7.7-----.0124", B: "9-.9.8.7-.7.5.7.|5-.5.7.5-.3.5.3.|4-.4.5.7-.9.7.5.|8---..8.9.8.7.6.", chA: [0,3,4,0], chB: [5,3,0,4],
+      kick: "k..k..k...k.k...", snare: "....s..s....s...", hat: "h.h.h.h.h.h.h.o.", perc: "g.Gg.gG.g.Gg.gGG", bass: "0..8.04.0..8.048", stab: "..x..x....x..x.."},
+    rainforest: {bpm: 152, root: 45, scale: [0,2,3,5,7,9,10], color: "flute", A: "7..7..5.7.8.7.5.|4--.2.4.5-4-2.0.|7..7..9.a.9.7.5.|7-----..4.5.7.9.", end: "7--7--7-----4579", B: "8--8--9-8-6-4-6-|7--7--8-7-5-3-5-|6--6--7-6-4-2-4-|8.8.888.9.9.999.", chA: [0,0,3,0], chB: [4,3,2,2],
+      kick: "k..k..k.k..k..k.", snare: "....s.....s.s...", hat: "hhh.hhh.hhh.hhho", perc: "G.gGg.G.gGg.G.gg", bass: "0..0..8.0.60.8.4", stab: "x.....x...x....."},
+    mangrove: {bpm: 138, root: 40, scale: [0,2,3,5,7,8,10], up: 12, color: "harp", A: "7.76.7..4.45.4.2|0..2.4..5.4.2.4.|7.79.7..5.57.5.4|8-8.6-6.4-..4567", end: "8-8.9-9.7-----..", B: "a-.a9.7.9-.97.5.|7-.75.3.5-5-7-9-|c-.cb.9.b-.b9.7.|8.9.b.d.b-9-8-6-", chA: [0,0,5,0], chB: [3,3,5,4],
+      kick: "k..k....k.k..k..", snare: "....s..s.s..s..s", hat: "h.hhh.hhh.hhh.ho", perc: "w..w..w...w.w...", bass: "0.08.0.80.08.648", stab: "....x.......x..x"},
+    boreal: {bpm: 146, root: 50, scale: [0,2,3,5,7,8,10], color: "flute", A: "0.0.2.4-4.5.4.2.|5.5.7.9-9.7.5.7.|6.6.8.a-a.8.6.8.|7--.7.6.4---.245", end: "7-----7.b-----..", B: "a--8--7-a--8--7-|8--6--4-6-7-8-6-|9--7--6-4-6-7-9-|8--8--6-8.9.a.b.", chA: [0,5,6,0], chB: [3,6,0,4],
+      kick: "k...k.k.k...k.k.", snare: "....s.......s.s.", hat: "h.hhh.hhh.hhh.hh", perc: "b...b...b...b.b.", bass: "0.000.080.000.84", stab: "x.....x.x.....x."},
+    tundra: {bpm: 160, root: 43, scale: [0,2,3,5,7,8,10], up: 12, color: "brass", A: "7-7.7.5.7.9.7.5.|4-4.4.2.4.5.4.2.|5-5.5.4.5.7.9.7.|8--6--8-6.7.8.a.", end: "8--8--8-b-------", B: "9---7---9.a.b.9.|a---8---a.b.c.a.|b--9--7-9.7.5.4.|8.8.8.8.b.b.b.b.", chA: [0,0,5,4], chB: [5,6,0,4],
+      kick: "k.k...k.k.k...k.", snare: "....s.......s...", hat: "h.h.h.h.h.h.h.h.", perc: "T.....T.T.....TT", bass: "0000.0000000.084", stab: "x.x...x.x.x...x."},
+    arctic: {bpm: 148, root: 47, scale: [0,2,4,6,7,9,11], color: "bell", A: "4.7.9.7.4.7.9.b.|5.8.a.8.5.8.a.c.|b-9-7-9-5---4.5.|8---6-8-9---8.6.", end: "8-9-b---b-b-....", B: "c--b--a-8--a--c-|b--9--8-6--8--b-|9--7--5-7--9--c-|a.a.b.b.c.c.d.d.", chA: [0,1,5,4], chB: [1,4,5,4],
+      kick: "k...k...k...k...", snare: "....s.......s..s", hat: "..o...o...o...o.", perc: "b.bb.bb.b.bb.bb.", bass: "..08..08..08..84", stab: "x..x..x..x..x.x."},
+    marine: {bpm: 142, root: 51, scale: [0,2,4,5,7,9,11], color: "harp", A: "7.6.4.2.4-.45.4.|5.4.2.0.2-.24.5.|7.5.3.5.7-.79.7.|8--6.4.6.8---...", end: "8--8.9.b-----...", B: "c-.a.9.7-.7.9.a.|b-.9.8.6-.6.8.9.|b.9.6.4.6.9.b.9.|c--b--9-7.9.a.b.", chA: [0,5,3,4], chB: [3,4,2,5],
+      kick: "k..k..k.k.k..k..", snare: "....s.......s...", hat: "h.hhh.hhh.hhh.ho", perc: "x..x..x...x..x..", bass: "0..80.8.0..84.68", stab: "..x...x...x..x.."}
   };
+  const FILLS = ["....s...s.s.ssss", "s.ss1.112.223.33", "....s.11.22.33ss"];
   const hz = m => 440 * 2 ** ((m - 69) / 12), note = (s, deg, up = 0) => hz(s.root + up + s.scale[((deg % 7) + 7) % 7] + 12 * Math.floor(deg / 7));
   function playStep(s, n, t, len) { // n counts sixteenth notes
-    const bar = (n / 16 | 0) % 16, b = bar % 8, i = n % 16, ch = s.chords[b], pass2 = bar >= 8;
-    const dr = (fighting ? s.fight : s.drums)[i]; DRUM[dr]?.(t);
-    if (i % 2 === 0) {
-      const e = i / 2, mel = s.bars[b];
-      if (/\d/.test(mel[e])) { let d = 1; while (mel[e + d] === "-") d++; INST[pass2 ? s.second : s.lead](t, note(s, +mel[e], 12 + (s.up || 0)), d * len * 2, 1); }
-      if (s.bass[e] === "x" || fighting && e % 2 === 0) INST.bass(t, note(s, ch, s.root > 48 ? -12 : 0), len * 2.6, 1);
-      if (s.arp) INST[s.arp](t, note(s, ch + [0, 2, 4, 7, 4, 2, 4, 2][e], 12), len, .32);
-    }
-    if (i === 0 && s.pad) INST.pad(t, [0, 2, 4].map(k => note(s, ch + k, 12)), len * 16, 1);
+    const all = n / 16 | 0, bar = all % 16, i = n % 16, part = bar >> 2, q = bar % 4, B = part > 1, lap = (all / 16 | 0) % 2, fill = q === 3 && i >= 4, tight = danger && fighting;
+    s.bars ||= {A: s.A.split("|"), B: s.B.split("|")};
+    const line = part === 1 && q === 3 ? s.end : s.bars[B ? "B" : "A"][q], ch = s[B ? "chB" : "chA"][q], key = lap * 2 + (tight ? 1 : 0), v = fighting ? 1 : .8;
+    // Drums: steady backbeat, a fill into every new section, a crash on the first beat
+    if (i === 0 && q === 0) DRUM.c(t);
+    if (fill && part % 2 === 1 || fill && fighting && i >= 8) { DRUM[FILLS[(part + lap * 2) % 3][i]]?.(t); if (i % 4 === 0) DRUM.k(t); }
+    else { DRUM[s.kick[i]]?.(t); DRUM[s.snare[i]]?.(t); DRUM[s.perc[i]]?.(t); }
+    if (tight) DRUM.h(t, i % 4 ? .6 : 1); else DRUM[s.hat[i]]?.(t);
+    // Bass and chords
+    if (s.bass[i] !== ".") { const k = +s.bass[i]; INST.bass(t, note(s, ch + (k === 8 ? 7 : k), key - (s.root > 47 ? 12 : 0)), len * .95, i % 4 ? .8 : 1); }
+    if (s.stab[i] === "x") INST.chord(t, note(s, ch, key + (s.root > 47 ? 0 : 12)), len * (B ? 1.8 : 1.1), fighting ? 1 : .6);
+    // Tune, doubled by the arena's own instrument, with a harmony on the second lap and in every B section
+    const at = "0123456789abcde".indexOf(line[i]);
+    if (at >= 0) {
+      let d = 1; while (line[i + d] === "-") d++; const up = key + 12 + (s.up || 0), long = d * len * (d > 1 ? 1 : .85);
+      INST.lead(t, note(s, at, up), long, v); INST[s.color](t, note(s, at, up + (B ? 0 : 12)), long, .7 * v);
+      if (B || lap) INST.lead(t, note(s, at - 2, up), long, .45 * v);
+    } else if (fighting && line[i] === "." && i % 2) INST[s.color](t, note(s, ch + [0, 2, 4, 7][(i >> 1) % 4], key + 12 + (s.up || 0)), len, .3); // sparkle in the gaps
   }
+  let danger = false;
   function schedule() {
     if (!ctx || ctx.state !== "running") return;
     if (!on.music) { nextT = ctx.currentTime + .1; return; }
     if (nextT < ctx.currentTime) nextT = ctx.currentTime + .05;
-    const s = SONGS[arena]; s.bars ||= s.mel.split("|").map(b => b.trim().split(/\s+/));
-    while (nextT < ctx.currentTime + .22) { const len = 15 / (s.bpm * (fighting ? 1.18 : 1)); playStep(s, step++, nextT, len); nextT += len; }
+    const s = SONGS[arena];
+    while (nextT < ctx.currentTime + .22) { const len = 15 / (s.bpm * (fighting ? danger ? 1.16 : 1.04 : .94)); playStep(s, step++, nextT, len); nextT += len; }
   }
   const ramp = (bus, v, s = .25) => { bus.gain.cancelScheduledValues(ctx.currentTime); bus.gain.setTargetAtTime(v, ctx.currentTime, s / 3); };
 
@@ -194,9 +234,9 @@ const Sound = (() => {
   for (const e of ["pointerup", "keydown", "click"]) addEventListener(e, init, true);
   return {
     on, cry, yell, loadVoices, hit, power, swish, footstep: step1, weather, click, enter, coin, miss, beep, fanfare, say, preload: k => ctx && load(k),
-    setArena(a) { if (a !== arena) { arena = a; step = 0; } }, setFight(f) { fighting = f; },
+    setArena(a) { if (a !== arena) { arena = a; step = 0; } }, setFight(f) { if (f && !fighting) step = 0; fighting = f; danger = false; }, setDanger(d) { danger = d; },
     toggle(k) { on[k] = !on[k]; try { localStorage.setItem("biomia-sound", JSON.stringify(on)); } catch {} if (ctx) ramp(k === "music" ? musicBus : fxBus, on[k] ? VOL[k] : 0, .1); return on[k]; },
     // Used only for checking sound offline
-    async _render(what, secs) { const keep = [ctx, master, musicBus, fxBus, verb, noiseBuf, hitBus], o = new OfflineAudioContext(1, 44100 * secs, 44100); build(o); musicBus.gain.value = VOL.music; fxBus.gain.value = VOL.fx; what({WEATHER, playPower, SONGS, playStep, POWER, setF: f => fighting = f, o}); const b = await o.startRendering(); [ctx, master, musicBus, fxBus, verb, noiseBuf, hitBus] = keep; return b.getChannelData(0); }
+    async _render(what, secs) { const keep = [ctx, master, musicBus, fxBus, verb, noiseBuf, hitBus, gtrBus], o = new OfflineAudioContext(1, 44100 * secs, 44100); build(o); musicBus.gain.value = VOL.music; fxBus.gain.value = VOL.fx; what({WEATHER, playPower, SONGS, playStep, POWER, setF: f => fighting = f, o}); const b = await o.startRendering(); [ctx, master, musicBus, fxBus, verb, noiseBuf, hitBus, gtrBus] = keep; return b.getChannelData(0); }
   };
 })();
