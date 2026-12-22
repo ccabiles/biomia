@@ -56,21 +56,23 @@ function battle(a, b, arenaId, challenge) {
   return {first, turns, winner, loser, struck, left: hp[winner.id], reasons: reasons(winner, loser, arenaId, struck)};
 }
 
-// Why the winner won, strongest facts first. At least one reason is always about its adaptations.
+// Why the winner won, strongest facts first. At least two reasons are always about adaptations.
 function reasons(w, l, arenaId, struck) {
   const out = [], add = (size, text, adaptation = false) => text && out.push({size, text, adaptation});
   const fw = fit(w, arenaId), fl = fit(l, arenaId);
   if (struck) { const a = struck.cope[w.id], b = struck.cope[l.id], n = CHALLENGES[struck.id].name.toLowerCase(); if (a.level === "good") add(9, `In the ${n}, ${w.name}'s ${a.why}`, true); if (b.level === "bad") add(8, `In the ${n}, ${l.name}'s ${b.why}`, true); }
   if (fw.v > 1) add(fw.v - 1, `${w.name}'s ${w.homeWhy}`, true);
   if (fl.v < .97) add(1 - fl.v, fl.why);
-  for (const n of matchup(w, l, arenaId).notes) if (n.m > 1) add(n.m - 1, n.text, true);
+  let usedMove = false;
+  for (const n of matchup(w, l, arenaId).notes) if (n.m > 1) { add(n.m - 1, n.text, true); usedMove = true; }
   for (const n of matchup(l, w, arenaId).notes) if (n.m < 1) add(1 - n.m, n.text, true);
   if (w.power > l.power) add((w.power - l.power) * .05, `${w.name} hits harder: power ${w.power} against ${l.power}`);
   if (w.guard > l.guard) add((w.guard - l.guard) * .05, `${w.name} is tougher: guard ${w.guard} against ${l.guard}`);
   if (w.speed > l.speed) add((w.speed - l.speed) * .014 + .03, `${w.name} is faster, so it strikes first`);
   out.sort((p, q) => q.size - p.size);
-  const best = out.find(r => r.adaptation) || {text: `${w.name}'s ${w.moveWhy}`, adaptation: true};
-  const top = out.slice(0, 3);
-  if (!top.some(r => r.adaptation)) { top.length = Math.min(top.length, 2); top.unshift(best); }
+  // Not enough? Add its body or its move, whichever hasn't been covered by a reason above
+  const facts = out.filter(o => o.adaptation), spare = [w.moveWhy, w.bodyWhy].map(t => ({text: `${w.name}'s ${t}`, adaptation: true})); if (usedMove) spare.reverse();
+  while (facts.length < 2) facts.push(spare.shift());
+  const must = facts.slice(0, 2), extra = out.find(o => !must.includes(o)), top = extra ? [...must, extra] : must;
   return top;
 }
