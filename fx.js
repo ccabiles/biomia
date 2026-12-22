@@ -51,10 +51,10 @@ const FX = (() => {
     boreal: ["flake", 3, {a: 1.3, spread: .4, v: [40, 90], g: 0, life: [5, 8], s: [2, 4], c: ["#fff"]}], tundra: ["flake", 4, {a: .5, spread: .3, v: [90, 190], g: 0, life: [3, 5], s: [1.5, 3], c: ["#fff"]}],
     arctic: ["flake", 5, {a: 1.5, spread: .4, v: [40, 100], g: 0, life: [4, 7], s: [2, 4], c: ["#fff"]}], marine: ["bubble", 2, {a: -Math.PI / 2, spread: .3, v: [40, 90], g: 0, life: [4, 7], s: [3, 8], c: ["#bff3ff"]}]
   };
-  let tick = 0;
+  let tick = 0, looks = {}, weather = null, power = 0, clock = 0, drops = 0; // a challenge fades in and out over everything
   function frame(now) {
     requestAnimationFrame(frame);
-    const real = Math.min(.05, (now - last) / 1000 || 0), dt = real * speed; last = now;
+    const gap = Math.min(1, (now - last) / 1000 || 0), real = Math.min(.05, gap), dt = real * speed; last = now;
     if (!W) return;
     tick += real;
     if (ambient && tick > .35) { tick = 0; const [k, n, o] = AIR[ambient]; for (let i = 0; i < n; i++) emit(k, R(-60, W), ambient === "marine" ? H * R(.6, 1) : R(-20, H * .7), 1, o); }
@@ -64,9 +64,15 @@ const FX = (() => {
       p.vy += p.g * dt; p.vx *= p.drag ** (dt * 60); p.vy *= p.drag ** (dt * 60); p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt;
       x.save(); x.translate(p.x, p.y); x.rotate(p.aim ? Math.atan2(p.vy, p.vx) : p.r); x.globalAlpha = Math.min(1, p.l / p.l0 * 2.2); x.fillStyle = p.c; LOOK[p.kind](p.s); x.restore();
     }
+    if (weather) {
+      power = Math.max(0, Math.min(1, power + gap * (weather.on ? 1.1 : -1.6))); clock += gap; drops += gap;
+      const e = power * power * (3 - 2 * power), burst = weather.on && !calm.matches && drops > .033; if (burst) drops = 0;
+      x.save(); looks[weather.id](x, W, H, calm.matches ? 1 : clock, e, burst); x.restore();
+      if (!weather.on && !power) weather = null;
+    }
     shapes = shapes.filter(s => (s.t += dt * 1000 / s.ms) < 1);
     for (const s of shapes) { x.save(); s.draw(x, s.t); x.restore(); }
   }
   requestAnimationFrame(frame);
-  return {emit, shape, ring, bolt, slash, flash, night, jaws, roots, spikes, beam, tornado, lob, R, setSpeed: v => speed = v, setAir: a => ambient = a, clear: () => { parts = []; shapes = []; }};
+  return {emit, shape, ring, bolt, slash, flash, night, jaws, roots, spikes, beam, tornado, lob, R, setSpeed: v => speed = v, setLooks: l => looks = l, setWeather(id) { if (id) { weather = {id, on: true}; power = clock = 0; } else if (weather) weather.on = false; }, setAir: a => ambient = a, clear: () => { parts = []; shapes = []; weather = null; }};
 })();

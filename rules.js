@@ -1,4 +1,5 @@
-// Decides every battle. No dice: the same two creatures in the same arena always end the same way.
+// Decides every battle. No dice in the fight itself: the same two creatures, arena and challenge always end the same way.
+// The only chance is whether a challenge from events.js turns up.
 const byId = Object.fromEntries(CREATURES.map(c => [c.id, c]));
 const arenaById = Object.fromEntries(ARENAS.map(a => [a.id, a]));
 
@@ -35,34 +36,41 @@ function damage(att, def, arenaId) {
   return raw * fit(att, arenaId).v / fit(def, arenaId).v * matchup(att, def, arenaId).v;
 }
 
-function battle(a, b, arenaId) {
+const CHALLENGE_TURN = 2; // it strikes after both have attacked once
+function battle(a, b, arenaId, challenge) {
   // Order never depends on which side a creature stands on.
   const first = a.speed !== b.speed ? (a.speed > b.speed ? a : b) : (CREATURES.indexOf(a) < CREATURES.indexOf(b) ? a : b);
   const hp = {[a.id]: a.hp, [b.id]: b.hp}, turns = [], uses = {[a.id]: 0, [b.id]: 0};
+  const cope = challenge && {[a.id]: copes(a, challenge), [b.id]: copes(b, challenge)}; let struck = null;
   let att = first, def = first === a ? b : a;
   while (hp[a.id] > 0 && hp[b.id] > 0) {
-    const special = uses[att.id]++ % 2 === 1;
-    let d = Math.max(4, Math.round(damage(att, def, arenaId) * (special ? 1.4 : .75)));
+    if (cope && turns.length === CHALLENGE_TURN) { struck = {id: challenge, cope, loss: {}, left: {}}; for (const c of [a, b]) { const n = Math.min(cope[c.id].loss, hp[c.id] - 1); hp[c.id] -= n; struck.loss[c.id] = n; struck.left[c.id] = hp[c.id]; } }
+    const edge = struck ? cope[att.id].v / cope[def.id].v : 1, special = uses[att.id]++ % 2 === 1;
+    let d = Math.max(4, Math.round(damage(att, def, arenaId) * edge * (special ? 1.4 : .75)));
     d = Math.min(d, hp[def.id]);
     hp[def.id] -= d;
     turns.push({att, def, special, damage: d, left: hp[def.id], strong: matchup(att, def, arenaId).v});
     [att, def] = [def, att];
   }
   const winner = hp[a.id] > 0 ? a : b, loser = winner === a ? b : a;
-  return {first, turns, winner, loser, left: hp[winner.id], reasons: reasons(winner, loser, arenaId)};
+  return {first, turns, winner, loser, struck, left: hp[winner.id], reasons: reasons(winner, loser, arenaId, struck)};
 }
 
-// The strongest facts in the winner's favor, biggest effect first.
-function reasons(w, l, arenaId) {
-  const out = [], add = (size, text) => text && out.push({size, text});
+// Why the winner won, strongest facts first. At least one reason is always about its adaptations.
+function reasons(w, l, arenaId, struck) {
+  const out = [], add = (size, text, adaptation = false) => text && out.push({size, text, adaptation});
   const fw = fit(w, arenaId), fl = fit(l, arenaId);
-  if (fw.v > 1) add(fw.v - 1, fw.why);
+  if (struck) { const a = struck.cope[w.id], b = struck.cope[l.id], n = CHALLENGES[struck.id].name.toLowerCase(); if (a.level === "good") add(9, `In the ${n}, ${w.name}'s ${a.why}`, true); if (b.level === "bad") add(8, `In the ${n}, ${l.name}'s ${b.why}`, true); }
+  if (fw.v > 1) add(fw.v - 1, `${w.name}'s ${w.homeWhy}`, true);
   if (fl.v < .97) add(1 - fl.v, fl.why);
-  for (const n of matchup(w, l, arenaId).notes) if (n.m > 1) add(n.m - 1, n.text);
-  for (const n of matchup(l, w, arenaId).notes) if (n.m < 1) add(1 - n.m, n.text);
+  for (const n of matchup(w, l, arenaId).notes) if (n.m > 1) add(n.m - 1, n.text, true);
+  for (const n of matchup(l, w, arenaId).notes) if (n.m < 1) add(1 - n.m, n.text, true);
   if (w.power > l.power) add((w.power - l.power) * .05, `${w.name} hits harder: power ${w.power} against ${l.power}`);
   if (w.guard > l.guard) add((w.guard - l.guard) * .05, `${w.name} is tougher: guard ${w.guard} against ${l.guard}`);
   if (w.speed > l.speed) add((w.speed - l.speed) * .014 + .03, `${w.name} is faster, so it strikes first`);
-  if (!out.length) add(.01, `${w.name} got the first hit in an almost even match`);
-  return out.sort((p, q) => q.size - p.size).slice(0, 3).map(r => r.text);
+  out.sort((p, q) => q.size - p.size);
+  const best = out.find(r => r.adaptation) || {text: `${w.name}'s ${w.moveWhy}`, adaptation: true};
+  const top = out.slice(0, 3);
+  if (!top.some(r => r.adaptation)) { top.length = Math.min(top.length, 2); top.unshift(best); }
+  return top;
 }

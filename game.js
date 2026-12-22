@@ -1,9 +1,10 @@
 {
 const $ = id => document.getElementById(id), body = document.body, stage = $("stage");
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-const art = c => `creatures/${c.id}.webp`;
+const art = c => `creatures/${c.id}.webp`, other = s => s === "L" ? "R" : "L", out = s => s === "L" ? -1 : 1;
 const state = {L: "albert", R: "bluffy", arena: "savanna", slot: "L"};
-let run = 0, speed = 1, skipping = false, wakers = new Set(), viewing = 0;
+const PACE = {normal: .74, double: 1.5}; // battle speed; lower is slower
+let run = 0, speed = PACE.normal, skipping = false, wakers = new Set();
 
 // ---- Remember the matchup in the address, so a battle can be shared as a link ----
 function readHash() {
@@ -12,28 +13,45 @@ function readHash() {
 }
 const hash = () => `${state.L}-vs-${state.R}-in-${state.arena}`;
 
+// ---- Where the creatures stand, and the camera that keeps both in view ----
+// Distances are in creature widths x 4. off = how far each has moved from its starting spot.
+const Rig = window.Rig = {zoom: 1, pan: 0, off: {L: 0, R: 0}, half: 3.8, ppu: 80, at: s => out(s) * Rig.half + Rig.off[s]};
+function pose() {
+  const W = stage.clientWidth, s = $("fL").offsetWidth; if (!W || !s) return;
+  Rig.ppu = s / 4; Rig.half = .23 * W / Rig.ppu;
+  const l = Rig.at("L"), r = Rig.at("R"), moved = Rig.off.L || Rig.off.R;
+  Rig.pan = moved ? (l + r) / 2 : 0;
+  Rig.zoom = moved ? Math.min(1, .485 * W / Rig.ppu / ((r - l) / 2 + 2)) : 1;
+  for (const k of ["L", "R"]) { const x = (Rig.at(k) - Rig.pan) * Rig.ppu * Rig.zoom - out(k) * .23 * W, t = moved ? `translateX(${x.toFixed(1)}px) scale(${Rig.zoom.toFixed(4)})` : ""; if ($("f" + k).style.transform !== t) $("f" + k).style.transform = t; }
+}
+new ResizeObserver(pose).observe(stage);
+
 // ---- Drawing ----
 let drawn = "";
+const face = (s, away) => $("f" + s).classList.toggle("flip", ((s === "L") === (byId[state[s]].face === "left")) !== !!away);
 function draw() {
   if (drawn !== state.arena) {
-    drawn = state.arena;
+    drawn = state.arena; stage.dataset.arena = drawn;
     $("scene").innerHTML = `<svg viewBox="0 0 1600 800" preserveAspectRatio="xMidYMax slice">${SCENES[drawn]}</svg>`;
     document.documentElement.style.setProperty("--ground", GROUND[drawn]);
-    FX.clear(); FX.setAir(drawn);
+    FX.clear(); FX.setAir(drawn); window.World?.set(drawn); Sound.setArena(drawn);
   }
+  Rig.off.L = Rig.off.R = 0;
   for (const s of ["L", "R"]) {
     const c = byId[state[s]], f = $("f" + s), img = f.querySelector("img");
     if (img.getAttribute("src") !== art(c)) img.src = art(c);
-    f.className = "fighter" + ((s === "L") === (c.face === "left") ? " flip" : "") + (c.tags.includes("fish") || state.arena === "marine" && !c.tags.includes("rooted") ? " swim" : "") + (state.slot === s ? " on" : "");
+    f.className = "fighter" + (c.tags.includes("fish") || state.arena === "marine" && !c.tags.includes("rooted") ? " swim" : "") + (state.slot === s ? " on" : ""); face(s);
     f.setAttribute("aria-label", `${s === "L" ? "Left" : "Right"} fighter: ${c.name}. Select to change.`);
     f.firstElementChild.getAnimations().forEach(a => a.cancel());
-    $("hud" + s).innerHTML = `<div class="top"><b>${c.name}</b><span></span></div><div class="bar"><i class="lag"></i><i class="hp"></i></div><button type="button" data-card="${c.id}">View card</button>`;
+    $("hud" + s).innerHTML = `<div class="top"><b>${c.name}</b><span></span></div><div class="bar"><i class="lag"></i><i class="hp"></i></div><button type="button" data-card="${s}">View card</button>`;
     setHP(s, c.hp);
   }
+  pose();
   $("arenas").innerHTML = ARENAS.map(a => `<button type="button" data-arena="${a.id}" aria-pressed="${a.id === state.arena}">${a.name}</button>`).join("");
   document.querySelectorAll("#roster button, #map button").forEach(b => { const on = [state.L, state.R].includes(b.dataset.id); b.classList.toggle("picked", on); b.setAttribute("aria-pressed", on); });
   $("hint").textContent = `Choosing the ${state.slot === "L" ? "left" : "right"} fighter`;
   if (location.hash.slice(1) !== hash()) try { history.replaceState(null, "", "#" + hash()); } catch {}
+  for (const s of ["L", "R"]) if (!$("card" + s).hidden) fillCard(s);
 }
 function setHP(s, v) {
   const c = byId[state[s]], k = v / c.hp, hud = $("hud" + s);
@@ -41,8 +59,9 @@ function setHP(s, v) {
   hud.querySelectorAll("i").forEach(i => i.style.transform = `scaleX(${k})`);
   hud.querySelector(".hp").className = "hp" + (k < .25 ? " low" : k < .55 ? " mid" : "");
 }
-function phase(p) { body.dataset.phase = p; }
-function say(t) { const e = $("call"); e.textContent = t; e.classList.remove("pop"); void e.offsetWidth; e.classList.add("pop"); }
+function phase(p) { body.dataset.phase = p; Sound.setFight(p === "fight"); pose(); }
+function say(t, count) { const e = $("call"); e.textContent = t; e.className = count ? "count" : ""; void e.offsetWidth; e.classList.add("pop"); }
+const tell = t => { if (!skipping) $("story").textContent = t; };
 
 // ---- Time: every wait obeys the speed and skip buttons ----
 const wait = ms => skipping ? Promise.resolve() : new Promise(r => { const done = () => { clearTimeout(t); wakers.delete(done); r(); }; const t = setTimeout(done, ms / speed); wakers.add(done); });
@@ -53,32 +72,33 @@ function place(s) {
   const k = Math.min(r.width / (img.naturalWidth || 1), r.height / (img.naturalHeight || 1)), h = (img.naturalHeight || 1) * k, w = (img.naturalWidth || 1) * k, floor = r.bottom - o.top;
   return {x: r.left - o.left + r.width / 2, y: floor - h / 2, top: floor - h, floor, h, w};
 }
-const frames = (list, dist, d, h) => list.map(([x, y, r, sx, sy, op = 1]) => ({transform: `translate(${x * dist * d}px,${y * h}px) rotate(${r * d}deg) scale(${sx},${sy})`, opacity: op}));
+const frames = (list, dist, d, h) => list.map(([x, y, r, sx, sy, op = 1]) => ({transform: `translate(${x * dist * d / Rig.zoom}px,${y * h / Rig.zoom}px) rotate(${r * d}deg) scale(${sx},${sy})`, opacity: op}));
 
 function context(s, turn) {
-  const foe = s === "L" ? "R" : "L", d = s === "L" ? 1 : -1, A = place(s), B = place(foe), D = Math.abs(B.x - A.x), mv = $("f" + s).firstElementChild, fmv = $("f" + foe).firstElementChild;
+  const foe = other(s), d = -out(s), A = place(s), B = place(foe), D = Math.abs(B.x - A.x), mv = $("f" + s).firstElementChild, fmv = $("f" + foe).firstElementChild;
   const [kind, cols] = STUFF[turn.att.id];
-  const play = (el, list, ms, easing, dir, h) => {
+  const play = (el, list, ms, easing, dist, h) => {
     if (skipping || calm.matches) return;
     el.getAnimations().forEach(a => a.cancel());
-    const an = el.animate(frames(list, D, dir, h), {duration: ms / speed, fill: "forwards", easing: "linear"});
-    an.effect.updateTiming({easing});
+    el.animate(frames(list, dist, d, h), {duration: ms / speed, fill: "forwards", easing});
   };
   return {
     A, B, D, d, el: $("f" + s), up: -Math.PI / 2, aim: d > 0 ? 0 : Math.PI, wait, after,
-    move(list, ms, easing = "ease-out") { play(mv, list, ms, easing, d, A.h); return wait(ms); },
-    jump(f) { play(mv, [f, f], 1, "linear", d, A.h); },
-    settle() { play(mv, [[0,0,0,1,1]], 1, "linear", d, A.h); },
+    move(list, ms, easing = "ease-out") { play(mv, list, ms, easing, D, A.h); return wait(ms); },
+    jump(f) { play(mv, [f, f], 1, "linear", D, A.h); },
+    settle() { play(mv, [[0,0,0,1,1]], 1, "linear", D, A.h); },
     spray(n, o = {}) { if (!skipping) FX.emit(kind, B.x, B.y, n, {c: cols, box: 14, ...o}); },
     dust(n) { if (!skipping) FX.emit("dust", A.x, A.floor, n, {a: -Math.PI / 2 - d * .9, spread: 1.2, v: [50, 240], c: ["#ffffffaa", ...STUFF.duneward[1]]}); },
     hit({lift = 0, far = 0} = {}) {
       const f = $("f" + foe);
       setHP(foe, turn.left);
       if (skipping) return;
+      Sound.hit(turn.special ? 1 : .5, turn.strong < .9); after(70, () => Sound.cry(turn.def.id, true));
       f.classList.add("hurt"); after(130, () => f.classList.remove("hurt"));
-      const n = document.createElement("div"); n.className = "num" + (turn.strong > 1.1 ? " strong" : turn.strong < .9 ? " weak" : ""); n.textContent = `-${turn.damage}`; n.style.left = B.x + "px"; n.style.top = Math.max(150, B.top) + "px"; stage.append(n); setTimeout(() => n.remove(), 900);
-      if (turn.special) { stage.classList.remove("shake"); void stage.offsetWidth; stage.classList.add("shake"); }
-      return react(turn.def, (l, ms) => { play(fmv, l, ms, "ease-out", d, B.h); return wait(ms); }, turn, lift, far, B);
+      const n = document.createElement("div"); n.className = "num" + (turn.strong > 1.1 ? " strong" : turn.strong < .9 ? " weak" : ""); n.textContent = `-${turn.damage}`; n.style.left = B.x + "px"; n.style.top = Math.max(150, B.top) + "px"; n.style.animationDuration = 1.1 / speed + "s"; stage.append(n); setTimeout(() => n.remove(), 1100 / speed);
+      if (turn.note) tell(turn.note);
+      if (turn.special) { window.World?.shake(1); stage.classList.remove("shake"); void stage.offsetWidth; stage.classList.add("shake"); }
+      return react(turn.def, (l, ms) => { play(fmv, l, ms, "ease-out", Math.min(D, stage.clientWidth * .5), B.h); return wait(ms); }, turn, lift, far, B);
     }
   };
 }
@@ -104,74 +124,153 @@ function react(c, move, turn, lift, far, B) {
   return move([[0,0,0,1,1],[k,-.1 * big,18 * big,.96,1.03],[k,0,-6,1.05,.94],[0,0,0,1,1]], 540);
 }
 
+// ---- Running, chasing and luring. The camera pulls back as they spread out. ----
+async function travel(to, ms) {
+  const id = run, from = {...Rig.off}, movers = Object.keys(to).filter(s => Math.abs(to[s] - from[s]) > .05);
+  if (!movers.length) return;
+  if (!skipping && !calm.matches) {
+    const dur = ms / speed;
+    for (const s of movers) {
+      const c = byId[state[s]], el = $("f" + s).firstElementChild, h = $("f" + s).offsetHeight, hops = Math.max(2, Math.round(ms / 210)), list = [];
+      el.getAnimations().forEach(a => a.cancel());
+      const roll = c.id === "platyroll" || c.id === "ponpon", fly = c.tags.includes("light"), swim = $("f" + s).classList.contains("swim"), way = Math.sign(to[s] - from[s]);
+      for (let i = 0; i <= hops * 2; i++) { const up = i % 2, mid = i > 0 && i < hops * 2; list.push({transform: roll ? `rotate(${way * 360 * i / hops / 2 * Math.max(1, Math.round(hops / 3))}deg) scale(${mid ? .86 : 1})` : fly ? `translateY(${mid ? -h * (.3 + up * .08) : 0}px) rotate(${mid ? way * 8 : 0}deg)` : swim ? `translateY(${up * -h * .05}px) rotate(${mid ? way * (up ? 7 : 2) : 0}deg)` : `translateY(${-up * h * .11}px) rotate(${mid ? way * (up ? 7 : 3) : 0}deg) scale(${up ? 1 : 1.04},${up ? 1.03 : .94})`}); }
+      el.animate(list, {duration: dur});
+      if (!swim) for (let i = 0; i < hops; i++) after(i * ms / hops, () => { const p = place(s); if (!fly) { FX.emit("dust", p.x, p.floor, 5, {a: -Math.PI / 2 - way * .8, spread: 1, v: [40, 170], c: ["#ffffff99", "#e9cfa0aa"]}); Sound.footstep(); } else if (i % 2 === 0) Sound.swish(); }); else Sound.swish();
+    }
+    const t0 = performance.now();
+    await new Promise(done => { const go = now => { const k = Math.min(1, Math.max(0, (now - t0) / dur)); if (skipping || id !== run || k >= 1) return done(); const e = k * k * (3 - 2 * k); for (const s of movers) Rig.off[s] = from[s] + (to[s] - from[s]) * e; pose(); requestAnimationFrame(go); }; requestAnimationFrame(go); });
+  }
+  if (id !== run) return;
+  for (const s of movers) Rig.off[s] = to[s]; pose();
+}
+const canMove = c => !c.tags.includes("rooted"), sly = c => ["camo", "light", "fast"].some(t => c.tags.includes(t)) || c.speed >= 7;
+async function maneuver(t, i) {
+  if (i === 0 || skipping || calm.matches) return;
+  const s = t.att.id === state.L ? "L" : "R", f = other(s), key = (CREATURES.indexOf(t.att) * 7 + CREATURES.indexOf(t.def) * 3 + i) % 4, id = run;
+  if (t.special && canMove(t.att) && canMove(t.def) && (sly(t.att) ? key !== 1 : key === 0)) {
+    tell(`${t.att.name} backs away to lure ${t.def.name} in…`); await travel({[s]: out(s) * 5}, 900); if (id !== run) return;
+    await wait(200); tell(`${t.def.name} takes the bait!`); await travel({[f]: out(s) * 4}, 800);
+  } else if (t.special && canMove(t.def)) {
+    tell(`${t.def.name} makes a run for it!`); face(f, true); await travel({[f]: out(f) * 6.5}, 950); if (id !== run) return;
+    if (canMove(t.att)) { tell(`${t.att.name} gives chase!`); await travel({[s]: out(f) * 4}, 750); } else { tell(`${t.att.name} can't follow, but it can still reach!`); await wait(500); }
+    if (id === run) face(f);
+  } else if (t.special) { tell(`${t.def.name} is rooted and can't run. ${t.att.name} ${canMove(t.att) ? "takes a run-up" : "takes aim"}…`); await (canMove(t.att) ? travel({[s]: out(s) * 3.2}, 700) : wait(600)); }
+  else if (key === 2 && canMove(t.def)) { tell(`${t.def.name} jumps back to keep its distance`); await travel({[f]: out(f) * 2.6}, 480); }
+  else tell(`${t.att.name} attacks`);
+}
+
 // Opening clash: both rush in and their two materials burst together, different for every pair.
 async function clash(L, R) {
   const turn = {att: L, def: R, left: R.hp, damage: 0}, a = context("L", turn), b = context("R", {...turn, att: R, def: L}), mx = (a.A.x + a.B.x) / 2, my = Math.min(a.A.y, a.B.y);
   const rush = (c, me) => c.move(me.tags.includes("rooted") ? [[0,0,0,1,1],[0,0,14,1.05,1],[0,0,-6,1,1],[0,0,0,1,1]] : me.tags.includes("light") ? [[0,-.7,0,1,1],[.3,-.2,14,1,1],[0,0,0,1,1]] : [[0,0,-6,1,1],[.3,-.06,8,1,1],[0,0,0,1,1]], 720, "ease-in-out");
+  if (!skipping) { Sound.cry(L.id); after(120, () => Sound.cry(R.id)); }
   rush(a, L); rush(b, R); await wait(330);
-  if (!skipping) for (const c of [L, R]) { const [k, cols] = STUFF[c.id]; FX.emit(k, mx, my, 26, {c: cols, v: [90, 420], s: [4, 10], g: 260, life: [.5, 1.2]}); }
-  FX.ring(mx, my, 150, "#fff", 480, 14);
-  await wait(560);
+  if (!skipping) { Sound.hit(.8); for (const c of [L, R]) { const [k, cols] = STUFF[c.id]; FX.emit(k, mx, my, 26, {c: cols, v: [90, 420], s: [4, 10], g: 260, life: [.5, 1.2]}); } FX.ring(mx, my, 150, "#fff", 480, 14); }
+  await wait(620);
 }
 
-async function start() {
+// A rare environmental challenge: it changes the arena, then each creature copes or struggles.
+async function challenge(hit, id) {
+  const e = CHALLENGES[hit.id];
+  FX.setWeather(hit.id);
+  if (!skipping) { say(`${e.name}!`); $("call").classList.add("warn"); Sound.weather(hit.id); after(500, () => Sound.say(hit.id)); tell(`Environmental challenge! ${e.tell}`); window.World?.weather?.(hit.id); if (hit.id === "quake") stage.classList.add("rumble"); }
+  await wait(1900); if (id !== run) return; $("call").textContent = "";
+  for (const s of ["L", "R"]) {
+    const c = byId[state[s]], k = hit.cope[c.id], n = hit.loss[c.id], f = $("f" + s), mv = f.firstElementChild, p = place(s);
+    if (!skipping) {
+      tell(k.why ? `${c.name}'s ${k.why}` : `${c.name} pushes through`);
+      if (!calm.matches) { mv.getAnimations().forEach(a => a.cancel()); mv.animate(frames(k.level === "good" ? [[0,0,0,1,1],[0,0,0,1.08,.9],[0,-.2,0,.96,1.06],[0,0,0,1,1]] : [[0,0,0,1,1],[-.03,0,-9,1.05,.88],[.03,0,7,1.05,.86],[-.03,0,-7,1.05,.88],[0,0,0,1,1]], 300, 1, p.h), {duration: 900 / speed, easing: "ease-in-out"}); }
+      if (k.level === "good") { FX.ring(p.x, p.y, p.h * .7, "#ffd21f", 700, 12); FX.emit("star", p.x, p.y, 12, {v: [100, 300], c: ["#ffd21f", "#fff"], s: [5, 10]}); Sound.cry(c.id); }
+      else { Sound.cry(c.id, true); f.classList.add("hurt"); after(200, () => f.classList.remove("hurt")); }
+      if (n) { const d = document.createElement("div"); d.className = "num"; d.textContent = `-${n}`; d.style.left = p.x + "px"; d.style.top = Math.max(150, p.top) + "px"; d.style.animationDuration = 1.1 / speed + "s"; stage.append(d); setTimeout(() => d.remove(), 1100 / speed); }
+    }
+    setHP(s, hit.left[c.id]); await wait(1500); if (id !== run) return;
+  }
+  stage.classList.remove("rumble");
+}
+
+let struckBy = null;
+async function start(replay) {
+  struckBy = replay === true ? struckBy : rollChallenge(state.arena);
   const id = ++run; skipping = false; wakers.forEach(f => f());
-  state.slot = ""; draw(); FX.clear(); phase("fight"); scrollTo({top: 0, behavior: calm.matches ? "auto" : "smooth"});
-  const L = byId[state.L], R = byId[state.R], out = battle(L, R, state.arena);
-  say(`${L.name} vs ${R.name}`);
-  await wait(950); if (id !== run) return;
+  closeCards(); calmDown(); state.slot = ""; draw(); FX.clear(); FX.setSpeed(speed); phase("fight"); scrollTo({top: 0, behavior: calm.matches ? "auto" : "smooth"});
+  const L = byId[state.L], R = byId[state.R], result = battle(L, R, state.arena, struckBy);
+  Sound.preload(result.winner.id);
+  tell(`${L.name} against ${R.name} in the ${arenaById[state.arena].name.toLowerCase()} arena`);
+  for (const n of ["3", "2", "1"]) { if (!skipping) { say(n, true); Sound.beep(); Sound.say(n); } await wait(800 * speed); if (id !== run) return; }
+  if (!skipping) { say("Fight!", true); Sound.beep(true); Sound.say("fight"); } await wait(850 * speed); if (id !== run) return;
+  $("call").textContent = "";
   await clash(L, R); if (id !== run) return;
-  for (const t of out.turns) {
-    const s = t.att === L ? "L" : "R", c = context(s, t), el = $("f" + s);
-    if (!skipping) say(t.special ? `${t.att.move}!` : "");
-    el.style.zIndex = 3;
+  for (const [i, t] of result.turns.entries()) {
+    if (i === CHALLENGE_TURN && result.struck) { await challenge(result.struck, id); if (id !== run) return; }
+    const s = t.att === L ? "L" : "R", el = $("f" + s);
+    const m = matchup(t.att, t.def, state.arena).notes.sort((a, b) => Math.abs(b.m - 1) - Math.abs(a.m - 1))[0]; t.note = t.special && m ? m.text : "";
+    if (!skipping) $("call").textContent = "";
+    await maneuver(t, i); if (id !== run) return;
+    if (t.special && !skipping) { say(`${t.att.move}!`); Sound.cry(t.att.id); await wait(620); if (id !== run) return; Sound.power(t.att.hit, speed); }
+    else if (!skipping) { Sound.swish(); after(60, () => i % 3 === 0 && Sound.cry(t.att.id)); }
+    const c = context(s, t); el.style.zIndex = 3;
     if (calm.matches) { c.hit(); await wait(700); } else await (t.special ? ATTACKS[t.att.id](c) : basicAttack(c, t.att));
     if (id !== run) return;
-    setHP(s === "L" ? "R" : "L", t.left);
-    await wait(t.left ? 330 : 100); el.style.zIndex = "";
-    if (id !== run) return;
+    setHP(other(s), t.left);
+    await wait(t.special ? 620 : 300); el.style.zIndex = ""; if (id !== run) return;
+    if (t.left) { await travel({L: 0, R: 0}, 520); if (id !== run) return; }
   }
-  finish(out, id);
+  finish(result, id);
 }
 
-async function finish(out, id) {
-  const w = out.winner === byId[state.L] ? "L" : "R", l = w === "L" ? "R" : "L", d = w === "L" ? 1 : -1;
+async function finish(res, id) {
+  const w = res.winner === byId[state.L] ? "L" : "R", l = other(w), d = -out(w);
+  if (skipping) { Rig.off.L = Rig.off.R = 0; pose(); }
   FX.setSpeed(1); skipping = false; document.querySelectorAll(".num").forEach(n => n.remove());
   const lose = $("f" + l), mv = lose.firstElementChild, win = $("f" + w).firstElementChild;
   for (const m of [mv, win]) m.getAnimations().forEach(a => a.cancel());
-  for (const f of [lose, $("f" + w)]) f.classList.remove("hurt", "shift");
-  setHP(l, 0); setHP(w, out.left);
-  lose.classList.add("out");
-  const fall = out.loser.tags.includes("rooted") ? [[0,0,0,1,1,1],[0,.06,8,1.05,.8,1],[0,.12,12,1.05,.62,.7]] : [[0,0,0,1,1,1],[.05,-.12,20,1,1,1],[.1,.02,82,.85,.85,.7]];
-  mv.animate(frames(fall, 300, d, place(l).h), {duration: calm.matches ? 1 : 750 / speed, fill: "forwards", easing: "ease-in"});
-  say(`${out.winner.name} wins!`);
+  for (const f of [lose, $("f" + w)]) { f.classList.remove("hurt", "shift"); f.style.zIndex = ""; } face("L"); face("R");
+  setHP(l, 0); setHP(w, res.left);
+  lose.classList.add("out"); Sound.cry(res.loser.id, true);
+  const fall = res.loser.tags.includes("rooted") ? [[0,0,0,1,1,1],[0,.06,8,1.05,.8,1],[0,.12,12,1.05,.62,.7]] : [[0,0,0,1,1,1],[.05,-.12,20,1,1,1],[.1,.02,82,.85,.85,.7]];
+  mv.animate(frames(fall, 300, d, place(l).h), {duration: calm.matches ? 1 : 900, fill: "forwards", easing: "ease-in"});
+  say(`${res.winner.name} wins!`); tell(`${res.loser.name} is out of energy`); Sound.fanfare(); setTimeout(() => id === run && Sound.say(res.winner.id), 650);
   if (!calm.matches) {
-    win.animate(frames([[0,0,0,1,1],[0,0,0,1.1,.85],[0,-.28,0,.95,1.08],[0,0,0,1.08,.9],[0,-.18,0,.97,1.05],[0,0,0,1,1]], 1, 1, place(w).h), {duration: 1000, easing: "ease-in-out"});
-    const p = place(w), [k, c] = STUFF[out.winner.id]; FX.emit(k, p.x, p.y, 50, {a: -Math.PI / 2, spread: 2.4, v: [200, 560], c, s: [4, 10], life: [.8, 1.7]}); FX.emit("star", p.x, p.y, 16, {a: -Math.PI / 2, spread: 2.4, v: [200, 520], c: ["#ffd21f", "#fff"], s: [6, 12], life: [.8, 1.6]});
+    win.animate(frames([[0,0,0,1,1],[0,0,0,1.1,.85],[0,-.28,0,.95,1.08],[0,0,0,1.08,.9],[0,-.18,0,.97,1.05],[0,0,0,1,1]], 1, 1, place(w).h), {duration: 1100, easing: "ease-in-out"});
+    const p = place(w), [k, c] = STUFF[res.winner.id]; FX.emit(k, p.x, p.y, 50, {a: -Math.PI / 2, spread: 2.4, v: [200, 560], c, s: [4, 10], life: [.8, 1.7]}); FX.emit("star", p.x, p.y, 16, {a: -Math.PI / 2, spread: 2.4, v: [200, 520], c: ["#ffd21f", "#fff"], s: [6, 12], life: [.8, 1.6]});
   }
-  await new Promise(r => setTimeout(r, calm.matches ? 0 : 1300 / speed)); if (id !== run) return;
-  $("winner").textContent = `${out.winner.name} wins`;
-  $("why").innerHTML = out.reasons.map(t => `<li>${t}</li>`).join("");
+  await new Promise(r => setTimeout(r, calm.matches ? 0 : 2400)); if (id !== run) return;
+  await travel({L: 0, R: 0}, 1); mv.getAnimations().forEach(a => a.finish());
+  $("winner").textContent = `${res.winner.name} wins`;
+  $("twist").hidden = !res.struck;
+  if (res.struck) { const usual = battle(byId[state.L], byId[state.R], state.arena).winner, n = CHALLENGES[res.struck.id].name.toLowerCase(); $("twist").textContent = usual === res.winner ? `Environmental challenge: ${n}. ${usual.name} would have won without it too.` : `Environmental challenge: ${n}. It changed the result! ${usual.name} would have won without it.`; }
+  $("why").innerHTML = res.reasons.map(r => `<li>${r.text}</li>`).join("");
   $("elsewhere").innerHTML = ARENAS.map(a => { const o = battle(byId[state.L], byId[state.R], a.id); return `<button type="button" data-arena="${a.id}" ${a.id === state.arena ? 'aria-current="true"' : ""}><img src="${art(o.winner)}" alt="">${a.name}<small>${o.winner.name} wins</small></button>`; }).join("");
-  phase("result"); $("call").textContent = ""; $("result").focus({preventScroll: true});
+  calmDown(); phase("result"); $("call").textContent = ""; $("result").focus({preventScroll: true});
 }
 
-function setup() { run++; skipping = true; wakers.forEach(f => f()); skipping = false; FX.clear(); state.slot = "L"; $("call").textContent = ""; phase("choose"); draw(); }
+function calmDown() { FX.setWeather(null); window.World?.weather?.(null); stage.classList.remove("rumble"); }
+function setup() { run++; calmDown(); skipping = true; wakers.forEach(f => f()); skipping = false; FX.clear(); FX.setSpeed(1); document.querySelectorAll(".num").forEach(n => n.remove()); for (const s of ["L", "R"]) $("f" + s).style.zIndex = ""; state.slot = "L"; $("call").textContent = ""; phase("choose"); draw(); }
 
-// ---- Card viewer ----
-function openCard(id) {
-  const c = byId[id]; viewing = CREATURES.indexOf(c);
-  $("cardImg").src = `cards/${c.id}.webp`; $("cardImg").alt = `${c.name} card`;
-  $("cardName").textContent = c.name; $("cardHome").textContent = `From ${arenaById[c.home].region} (${arenaById[c.home].name.toLowerCase()})`;
+// ---- Cards: one on each side, open one or both ----
+let opener = null;
+function fillCard(s) {
+  const c = byId[state[s]], foe = byId[state[other(s)]], both = !$("card" + other(s)).hidden, picking = body.dataset.phase === "choose";
   // Zoom the small map in on the creature's home, without running past the map's edges.
-  const zoom = 2.6, ratio = 2, tall = zoom * 1055 / 1491 * ratio, [mx, my] = c.map, keep = (v, max) => Math.max(0, Math.min(max, v));
-  const layer = $("cardMap").firstElementChild; layer.style.left = `${-100 * keep(mx / 100 * zoom - .5, zoom - 1)}%`; layer.style.top = `${-100 * keep(my / 100 * tall - .5, tall - 1)}%`;
-  $("cardPin").src = art(c); $("cardPin").style.left = mx + "%"; $("cardPin").style.top = my + "%";
-  $("cardStats").innerHTML = [["Power", c.power, c.power * 10, "#f0372b"], ["Guard", c.guard, c.guard * 10, "#1f6fe0"], ["Speed", c.speed, c.speed * 10, "#ffb400"]].map(([n, v, p, col]) => `<span>${n}</span><i style="--v:${p}%;--c:${col}"></i><b>${v}</b>`).join("");
-  $("cardTraits").innerHTML = c.traits.map(t => `<li>${t}</li>`).join(""); $("cardMove").textContent = `Special move: ${c.move}`;
-  if (!$("card").open) $("card").showModal();
+  const zoom = 2.6, tall = zoom * 1055 / 1491 * 2, [mx, my] = c.map, keep = (v, max) => Math.max(0, Math.min(max, v));
+  const rows = [["Power", "power", "#f0372b"], ["Guard", "guard", "#1f6fe0"], ["Speed", "speed", "#ffb400"]];
+  $("card" + s).innerHTML = `<div class="bar2">${both ? "" : `<button type="button" class="cmp" data-act="compare">Compare with ${foe.name}</button>`}<button type="button" data-act="close">Close</button></div>
+    <div class="body"><img class="art" src="cards/${c.id}.webp" alt="${c.name} card" width="720" height="1008"><div><h2>${c.name}</h2><p>From ${arenaById[c.home].region} (${arenaById[c.home].name.toLowerCase()})</p>
+    <div class="where" aria-hidden="true"><div style="left:${-100 * keep(mx / 100 * zoom - .5, zoom - 1)}%;top:${-100 * keep(my / 100 * tall - .5, tall - 1)}%"><img src="map.webp" alt=""><img class="pin" src="${art(c)}" alt="" style="left:${mx}%;top:${my}%"></div></div>
+    <div class="stats">${rows.map(([n, k, col]) => `<span>${n}</span><i style="--v:${c[k] * 10}%;--c:${col}"></i><b class="${both && c[k] > foe[k] ? "best" : ""}">${c[k]}</b>`).join("")}</div>
+    <h3>Adaptations</h3><ul>${c.traits.map(t => `<li>${t}</li>`).join("")}</ul><p>Special move: ${c.move}</p>${picking ? '<div class="tools" style="margin-top:16px"><button type="button" data-act="prev">Previous</button><button type="button" data-act="next">Next</button></div>' : ""}</div></div>`;
 }
-const turnCard = n => openCard(CREATURES[(viewing + n + 27) % 27].id);
+function openCard(s) { if ($("cardL").hidden && $("cardR").hidden) opener = document.activeElement; $("card" + s).hidden = false; syncCards(); $("card" + s).querySelector("[data-act=close]").focus(); }
+function closeCards(which = ["L", "R"]) { const was = which.some(s => !$("card" + s).hidden); for (const s of which) $("card" + s).hidden = true; syncCards(); if (was && $("cardL").hidden && $("cardR").hidden && opener?.isConnected) opener.focus({preventScroll: true}); }
+function syncCards() { const both = !$("cardL").hidden && !$("cardR").hidden; for (const s of ["L", "R"]) { $("card" + s).classList.toggle("pair", both); if (!$("card" + s).hidden) fillCard(s); } }
+for (const s of ["L", "R"]) $("card" + s).addEventListener("click", e => {
+  const act = e.target.closest("[data-act]")?.dataset.act; if (!act) return;
+  if (act === "close") closeCards([s]); else if (act === "compare") openCard(other(s));
+  else { const step = act === "next" ? 1 : 26; let i = CREATURES.indexOf(byId[state[s]]); do i = (i + step) % 27; while (CREATURES[i].id === state[other(s)]); state[s] = CREATURES[i].id; draw(); $("card" + s).querySelector(`[data-act=${act}]`).focus(); }
+});
+addEventListener("keydown", e => { if (e.key === "Escape") closeCards(); });
 
 // ---- Controls ----
 $("roster").innerHTML = CREATURES.map(c => `<button type="button" data-id="${c.id}"><img src="${art(c)}" alt="" loading="lazy">${c.name}</button>`).join("");
@@ -186,23 +285,47 @@ let saved = "grid"; try { saved = localStorage.getItem("biomia-view") || saved; 
 view(saved);
 for (const box of ["roster", "map"]) $(box).addEventListener("click", e => {
   const id = e.target.closest("button")?.dataset.id; if (!id) return;
-  const s = state.slot, o = s === "L" ? "R" : "L";
+  const s = state.slot || "L", o = other(s);
   if (state[o] === id) state[o] = state[s];
-  state[s] = id; state.slot = o; draw();
+  state[s] = id; state.slot = o; draw(); Sound.click(); Sound.cry(id);
 });
 for (const s of ["L", "R"]) $("f" + s).addEventListener("click", () => { if (body.dataset.phase !== "choose") setup(); state.slot = s; draw(); });
 stage.addEventListener("click", e => { const b = e.target.closest("[data-card]"); if (b) openCard(b.dataset.card); });
-$("arenas").addEventListener("click", e => { const a = e.target.closest("button")?.dataset.arena; if (a) { state.arena = a; draw(); $("arenas").querySelector(`[data-arena=${a}]`).focus(); } });
+$("arenas").addEventListener("click", e => { const a = e.target.closest("button")?.dataset.arena; if (a) { state.arena = a; draw(); Sound.click(); $("arenas").querySelector(`[data-arena=${a}]`).focus(); } });
 $("elsewhere").addEventListener("click", e => { const a = e.target.closest("button")?.dataset.arena; if (a) { state.arena = a; start(); } });
-$("shuffle").addEventListener("click", () => { const pick = l => l[Math.random() * l.length | 0]; state.L = pick(CREATURES).id; do state.R = pick(CREATURES).id; while (state.R === state.L); state.arena = pick(ARENAS).id; draw(); });
-$("go").addEventListener("click", start); $("replay").addEventListener("click", start);
+$("shuffle").addEventListener("click", () => { const pick = l => l[Math.random() * l.length | 0]; state.L = pick(CREATURES).id; do state.R = pick(CREATURES).id; while (state.R === state.L); state.arena = pick(ARENAS).id; draw(); Sound.click(); });
+$("go").addEventListener("click", start); $("replay").addEventListener("click", () => start(true));
 $("again").addEventListener("click", () => { setup(); $("go").focus({preventScroll: true}); });
-$("speed").addEventListener("click", e => { speed = speed === 1 ? 2 : 1; FX.setSpeed(speed); e.target.setAttribute("aria-pressed", speed === 2); e.target.textContent = speed === 2 ? "Normal speed" : "Double speed"; });
+$("logo").addEventListener("click", () => { closeCards(); setup(); view("grid"); scrollTo({top: 0, behavior: calm.matches ? "auto" : "smooth"}); });
+$("speed").addEventListener("click", e => { const fast = speed === PACE.normal; speed = fast ? PACE.double : PACE.normal; FX.setSpeed(speed); e.target.setAttribute("aria-pressed", fast); e.target.textContent = fast ? "Normal speed" : "Double speed"; });
 $("skip").addEventListener("click", () => { skipping = true; wakers.forEach(f => f()); FX.clear(); });
-$("cardX").addEventListener("click", () => $("card").close());
-$("cardPrev").addEventListener("click", () => turnCard(-1)); $("cardNext").addEventListener("click", () => turnCard(1));
-$("card").addEventListener("click", e => e.target === $("card") && $("card").close());
-$("card").addEventListener("keydown", e => { if (e.key === "ArrowLeft") turnCard(-1); if (e.key === "ArrowRight") turnCard(1); });
+for (const [id, k] of [["music", "music"], ["effects", "fx"]]) { $(id).setAttribute("aria-pressed", Sound.on[k]); $(id).addEventListener("click", () => $(id).setAttribute("aria-pressed", Sound.toggle(k))); }
+// ---- Card gallery ----
+const flow = $("flow"); let mid = -1, playing = !calm.matches, hold = 0, inView = false;
+flow.innerHTML = CREATURES.map(c => `<button type="button" data-id="${c.id}" aria-label="${c.name}: enlarge card"><img src="cards/${c.id}.webp" alt="" width="720" height="1008" loading="lazy"></button>`).join("");
+const slides = [...flow.children];
+function turn3D() {
+  const w = slides[0].offsetWidth, c = flow.scrollLeft / w; if (!w) return;
+  slides.forEach((b, i) => { const d = i - c, k = Math.max(-1, Math.min(1, d)), far = Math.abs(d); if (far > 7) return; b.firstChild.style.transform = `perspective(1000px) translateX(${-Math.sign(d) * Math.max(0, far - .5) * 34}%) translateZ(${-Math.min(far, 1) * 150 - far * 26}px) rotateY(${-k * 48}deg)`; b.style.zIndex = 50 - Math.round(far); });
+  const m = Math.max(0, Math.min(26, Math.round(c))); if (m !== mid) { slides[mid]?.classList.remove("mid"); mid = m; slides[m].classList.add("mid"); $("gName").textContent = CREATURES[m].name; }
+}
+const slideTo = i => flow.scrollTo({left: ((i + 27) % 27) * slides[0].offsetWidth, behavior: calm.matches ? "auto" : "smooth"});
+flow.addEventListener("scroll", turn3D, {passive: true}); new ResizeObserver(turn3D).observe(flow);
+new IntersectionObserver(e => inView = e[0].isIntersecting, {threshold: .4}).observe(flow);
+for (const e of ["pointerdown", "wheel", "keydown", "pointermove"]) flow.addEventListener(e, () => hold = Date.now() + 5000, {passive: true});
+setInterval(() => playing && inView && !document.hidden && Date.now() > hold && !$("big").open && $("cardL").hidden && $("cardR").hidden && slideTo(mid + 1), 2600);
+$("all").innerHTML = CREATURES.map(c => `<button type="button" data-id="${c.id}" aria-label="${c.name}: enlarge card"><img src="cards/${c.id}.webp" alt="" width="720" height="1008" loading="lazy"></button>`).join("");
+const enlarge = c => { const im = $("big").querySelector("img"); im.src = `cards/${c.id}.webp`; im.alt = c.name + " card"; $("big").showModal(); };
+$("all").addEventListener("click", e => { const id = e.target.closest("button")?.dataset.id; if (id) enlarge(byId[id]); });
+$("gAll").addEventListener("click", () => { const on = $("gallery").classList.toggle("grid"); $("all").hidden = !on; $("gAll").setAttribute("aria-pressed", on); $("gAll").textContent = on ? "Show carousel" : "Show all cards"; });
+const playText = () => $("gPlay").textContent = playing ? "Pause" : "Play"; playText();
+$("gPlay").addEventListener("click", () => { playing = !playing; hold = 0; playText(); });
+$("gPrev").addEventListener("click", () => { hold = Date.now() + 5000; slideTo(mid - 1); }); $("gNext").addEventListener("click", () => { hold = Date.now() + 5000; slideTo(mid + 1); });
+flow.addEventListener("keydown", e => { const d = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (d) { e.preventDefault(); slideTo(mid + d); } });
+flow.addEventListener("click", e => { const i = slides.indexOf(e.target.closest("button")); if (i < 0) return; if (i !== mid) return slideTo(i); enlarge(CREATURES[i]); });
+$("big").addEventListener("click", () => $("big").close());
+$("gPick").addEventListener("click", e => { const s = e.target.dataset.side, id = CREATURES[mid].id; if (!s) return; if (state[other(s)] === id) state[other(s)] = state[s]; state[s] = id; state.slot = other(s); draw(); Sound.click(); Sound.cry(id); scrollTo({top: 0, behavior: calm.matches ? "auto" : "smooth"}); });
+
 addEventListener("hashchange", () => { if (location.hash.slice(1) !== hash() && readHash()) setup(); });
 readHash(); draw();
 }

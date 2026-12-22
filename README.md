@@ -1,6 +1,6 @@
 # Biomia
 
-A creature battle game: pick two of 27 creatures and one of eight arenas, then watch them fight. Features and environment decide the winner, with no luck involved.
+A creature battle game: pick two of 27 creatures and one of eight arenas, then watch them fight. Features and environment decide the winner. The only luck is that about one battle in ten is hit by an environmental challenge.
 
 It is a plain website with no build step. Open `index.html` through any web server, or host the folder with GitHub Pages.
 
@@ -11,3 +11,12 @@ It is a plain website with no build step. Open `index.html` through any web serv
 - **Stats, traits, map positions, counters:** edit `data.js`
 - **How battles are decided:** edit `rules.js`
 - **Special moves:** edit `attacks.js`
+- **Environmental challenges:** edit `events.js`. `CHALLENGE_CHANCE` sets how often they appear. Add `?challenge=flood` (or `heat`, `drought`, `sand`, `wind`, `storm`, `cold`, `dark`, `salt`, `quake`, `any`) before the `#` in the address to see one every time.
+- **Fight speed:** edit `PACE` in `game.js`
+- **Music and sound effects:** made in code in `audio.js`; announcer lines are in `voice/`
+- **3D arenas:** edit `world.js`. Devices without WebGL see the drawings in `scenes.js` instead.
+- **Icons:** replace the files in `icons/`
+
+## Credits
+
+3D by [three.js](https://threejs.org) (MIT, see `vendor/three-LICENSE.txt`). Announcer lines were generated with the Kokoro text-to-speech model (Apache 2.0).
