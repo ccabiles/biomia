@@ -363,7 +363,7 @@ addEventListener("keydown", e => { if (e.key === "Escape") closeCards(); });
 // ---- Controls ----
 // Each tile is a window onto the creature's home. --x slides the view so neighbours don't look alike.
 $("roster").innerHTML = CREATURES.map((c, i) => `<button type="button" data-id="${c.id}" class="in-${c.home}" style="--x:${i * 37 % 101}%"><i style="background-image:url(homes/${c.home}.webp)"></i><img src="${art(c)}" alt="" loading="lazy"><span>${c.name}</span></button>`).join("");
-$("map").insertAdjacentHTML("beforeend", CREATURES.map(c => `<button type="button" data-id="${c.id}" style="left:${c.map[0]}%;top:${c.map[1]}%"><img src="${art(c)}" alt="" loading="lazy"><span>${c.name}</span></button>`).join(""));
+$("map").insertAdjacentHTML("beforeend", CREATURES.map(c => `<button type="button" data-id="${c.id}" class="in-${c.home}" style="left:${c.map[0]}%;top:${c.map[1]}%"><img src="${art(c)}" alt="" loading="lazy"><span>${c.name}</span></button>`).join(""));
 function view(v) {
   $("roster").hidden = v === "map"; $("mapBox").hidden = v !== "map";
   $("asGrid").setAttribute("aria-pressed", v !== "map"); $("asMap").setAttribute("aria-pressed", v === "map");

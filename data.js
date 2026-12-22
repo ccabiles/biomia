@@ -36,7 +36,7 @@ const CREATURES = [
    homeWhy:"open-plains vigilance pays off on hot, open land", moveWhy:"boxing-glove forelimbs deliver knockout punches", bodyWhy:"giant watchful eye sees every attack coming"},
   {id:"kookoodo", name:"Kookoodo", home:"savanna", map:[54,48], power:8, guard:5, speed:7, hit:"stab", move:"Subsurface Probe", tags:["camo","light"], face:"left", traits:["Long beak reaches underground water","Tall cooling legs","Grass-colored feathers"],
    homeWhy:"tall legs keep its body cool above hot ground", moveWhy:"long probing beak strikes from a safe distance", bodyWhy:"tall legs let it step back from danger"},
-  {id:"chromakeko", name:"Chromakeko", home:"rainforest", map:[74,41], power:6, guard:6, speed:8, hit:"water", move:"Aqua Tackle", tags:["camo","light","swims"], face:"left", traits:["Color-changing skin","Gliding wings","Sticky feet"],
+  {id:"chromakeko", name:"Chromakeko", home:"rainforest", map:[72,40], power:6, guard:6, speed:8, hit:"water", move:"Aqua Tackle", tags:["camo","light","swims"], face:"left", traits:["Color-changing skin","Gliding wings","Sticky feet"],
    homeWhy:"sticky feet grip wet leaves and roots", moveWhy:"gliding wings let it strike from above", bodyWhy:"color-changing skin makes it hard to target"},
   {id:"bluffy", name:"Bluffy", home:"rainforest", map:[80.5,44.5], power:8, guard:5, speed:7, hit:"claw", move:"Mud-Claw Strike", tags:["fur"], face:"left", traits:["Strong climbing claws","Oil-coated waterproof fur","Large ears"],
    homeWhy:"oil-coated fur sheds water in wet places", moveWhy:"strong climbing claws cut deep", bodyWhy:"large ears hear attacks coming"},

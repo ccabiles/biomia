@@ -125,8 +125,9 @@ button:hover{background:#0005}
 #arenas button[aria-pressed=true],.seg button[aria-pressed=true]{background:#fff;color:var(--ink)}
 .row+.row{margin-top:22px}
 #roster{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:26px 12px;padding-top:14px}
-#roster button{--edge:#8aa;position:relative;padding:0;aspect-ratio:1/1.12;background:none;font-size:15px;line-height:1.1;border-radius:18px;transition:transform .2s;isolation:isolate}
-#roster .in-desert{--edge:#f0a04b}#roster .in-savanna{--edge:#f2c230}#roster .in-rainforest{--edge:#4cc05a}#roster .in-mangrove{--edge:#2fb5a5}#roster .in-boreal{--edge:#8fc7b0}#roster .in-tundra{--edge:#d98a5f}#roster .in-arctic{--edge:#8fd0ff}#roster .in-marine{--edge:#3d9be0}
+#roster button{position:relative;padding:0;aspect-ratio:1/1.12;background:none;font-size:15px;line-height:1.1;border-radius:18px;transition:transform .2s;isolation:isolate}
+/* Habitat colors, shared by the grid and the map */
+button.in-desert{--edge:#f0a04b}button.in-savanna{--edge:#f2c230}button.in-rainforest{--edge:#4cc05a}button.in-mangrove{--edge:#2fb5a5}button.in-boreal{--edge:#8fc7b0}button.in-tundra{--edge:#d98a5f}button.in-arctic{--edge:#8fd0ff}button.in-marine{--edge:#3d9be0}
 #roster i{position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--x) 0/auto 100% no-repeat;border:3px solid var(--edge);box-shadow:0 6px 0 color-mix(in srgb,var(--edge) 55%,#000),0 12px 18px #0006,inset 0 0 0 2px #fff5;transition:background-size .35s,box-shadow .2s}
 #roster button::before{content:"";position:absolute;z-index:-1;left:18%;right:18%;bottom:25%;height:9%;border-radius:50%;background:radial-gradient(closest-side,#000a,transparent)}
 #roster img{position:absolute;left:4%;bottom:28%;width:92%;height:82%;object-fit:contain;object-position:50% 100%;filter:drop-shadow(0 0 1px #fff) drop-shadow(0 3px 3px #0007);transform-origin:50% 100%;transition:transform .25s cubic-bezier(.3,1.7,.5,1)}
@@ -147,10 +148,10 @@ button:hover{background:#0005}
 #map{position:relative;min-width:1000px;container-type:inline-size}
 #map>img{display:block;width:100%;height:auto}
 #map button{position:absolute;translate:-50% -50%;width:7.2cqw;min-height:0;padding:0;background:none;display:grid;justify-items:center;border-radius:14px}
-#map button img{width:5.8cqw;height:5.8cqw;object-fit:contain;padding:.5cqw;background:#fff;border-radius:50%;box-shadow:0 0 0 3px var(--ink),0 4px 8px #0008;transition:transform .15s}
+#map button img{width:5.8cqw;height:5.8cqw;object-fit:contain;padding:.55cqw;background:radial-gradient(circle,#fff 5%,var(--edge) 72%);border:.5cqw solid var(--edge);border-radius:50%;box-shadow:0 0 0 2px var(--ink),0 4px 8px #0008;transition:transform .15s}
 #map button:hover{z-index:2}#map button:hover img{transform:scale(1.25)}
 #map span{background:#fff;color:var(--ink);border-radius:8px;padding:0 6px;font-size:13px;line-height:1.45;white-space:nowrap;margin-top:-5px;position:relative;box-shadow:0 0 0 2px var(--ink)}
-#map .picked span{background:var(--sun)}#map .picked img{background:var(--sun)}
+#map .picked span{background:var(--sun)}#map .picked{z-index:1}#map .picked img{box-shadow:0 0 0 2px var(--ink),0 0 0 7px var(--sun),0 0 18px 8px #ffd21faa}
 #twist{background:var(--sun);color:var(--ink);border-radius:12px;padding:10px 14px;margin-bottom:14px;font-weight:700}
 #call.warn{font-size:clamp(38px,7vw,84px);top:30%;color:#ff6a3d}#stage.rumble{animation:rumble .14s infinite}
 @keyframes rumble{25%{transform:translate(4px,-3px)}75%{transform:translate(-4px,3px)}}
