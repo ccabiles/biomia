@@ -247,7 +247,7 @@ if (gl) {
     canvas.classList.remove("in"); void canvas.offsetWidth; canvas.classList.add("in");
   }
   function frame(now) {
-    requestAnimationFrame(frame); const dt = Math.min(.1, (now - last) / 1000); last = now; if (!visible || document.hidden || !S) return; if (calm.matches && !dirty && now % 500 > 20) return; dirty = false;
+    requestAnimationFrame(frame); const dt = Math.min(.1, (now - last) / 1000); last = now; if (!visible || document.hidden || !S) return; if (calm.matches && !dirty && now % 500 > 20 && !("vs" in document.body.dataset)) return; dirty = false;
     time.value += calm.matches ? 0 : dt; orbit *= Math.exp(-dt * 1.9); shake *= Math.exp(-dt * 7); measure(); if (!view.W) return; aim(time.value); updateCasters(); S.tick?.(time.value);
     const k = 1 - Math.exp(-dt * 1.6); post.uniforms.heat.value += ((sky3 === "heat" || sky3 === "drought" ? 1 : 0) - post.uniforms.heat.value) * k; if (sky3 === "quake") shake = Math.max(shake, .7);
     wet += ((sky3 === "flood" ? 1 : 0) - wet) * k; if (wet > .01) { if (!sea || sea.parent !== S.scene) sea = water(0, "#1a6288", "#4fb0cc", "#dff6ff", "#6fa9b8", 18, 60); sea.visible = true; sea.position.y = -1.3 + wet * 2; } else if (sea) sea.visible = false;

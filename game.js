@@ -4,7 +4,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const art = c => `creatures/${c.id}.webp`, other = s => s === "L" ? "R" : "L", out = s => s === "L" ? -1 : 1;
 const state = {L: "albert", R: "bluffy", arena: "savanna", slot: "L"};
 const PACE = {normal: .74, double: 1.5}; // battle speed; lower is slower
-let intro = false; // true while the title screen is up
+let intro = false, versus = false; // true while the title screen is up, and during the two-player mode
 let run = 0, speed = PACE.normal, skipping = false, wakers = new Set();
 
 // ---- Remember the matchup in the address, so a battle can be shared as a link ----
@@ -16,13 +16,13 @@ const hash = () => `${state.L}-vs-${state.R}-in-${state.arena}`;
 
 // ---- Where the creatures stand, and the camera that keeps both in view ----
 // Distances are in creature widths x 4. off = how far each has moved from its starting spot.
-const Rig = window.Rig = {zoom: 1, pan: 0, off: {L: 0, R: 0}, half: 3.8, ppu: 80, at: s => out(s) * Rig.half + Rig.off[s]};
+const Rig = window.Rig = {zoom: 1, pan: 0, ease: 1, off: {L: 0, R: 0}, half: 3.8, ppu: 80, at: s => out(s) * Rig.half + Rig.off[s]};
 function pose() {
   const W = stage.clientWidth, s = $("fL").offsetWidth; if (!W || !s) return;
   Rig.ppu = s / 4; Rig.half = .23 * W / Rig.ppu;
   const l = Rig.at("L"), r = Rig.at("R"), moved = Rig.off.L || Rig.off.R;
-  Rig.pan = moved ? (l + r) / 2 : 0;
-  Rig.zoom = moved ? Math.min(1, .485 * W / Rig.ppu / ((r - l) / 2 + 2)) : 1;
+  const pan = moved ? (l + r) / 2 : 0, zoom = moved ? Math.min(1, .485 * W / Rig.ppu / (Math.abs(r - l) / 2 + 2)) : 1, k = Rig.ease; // ease: 1 follows at once, 0 holds the camera still
+  Rig.pan += (pan - Rig.pan) * k; Rig.zoom += (zoom - Rig.zoom) * k;
   for (const k of ["L", "R"]) { const x = (Rig.at(k) - Rig.pan) * Rig.ppu * Rig.zoom - out(k) * .23 * W, t = moved ? `translateX(${x.toFixed(1)}px) scale(${Rig.zoom.toFixed(4)})` : ""; if ($("f" + k).style.transform !== t) $("f" + k).style.transform = t; }
 }
 new ResizeObserver(pose).observe(stage);
@@ -78,7 +78,7 @@ function draw() {
   $("arenas").innerHTML = ARENAS.map(a => `<button type="button" data-arena="${a.id}" aria-pressed="${a.id === state.arena}">${a.name}</button>`).join("");
   document.querySelectorAll("#roster button, #map button").forEach(b => { const on = [state.L, state.R].includes(b.dataset.id); b.classList.toggle("picked", on); b.setAttribute("aria-pressed", on); b.dataset.pick = state.L === b.dataset.id ? "Left" : state.R === b.dataset.id ? "Right" : ""; });
   $("hint").textContent = `Choosing the ${state.slot === "L" ? "left" : "right"} fighter`;
-  if (!intro && location.hash.slice(1) !== hash()) try { history.replaceState(null, "", "#" + hash()); } catch {}
+  if (!intro && !versus && location.hash.slice(1) !== hash()) try { history.replaceState(null, "", "#" + hash()); } catch {}
   for (const s of ["L", "R"]) if (!$("card" + s).hidden) fillCard(s);
 }
 function setHP(s, v) {
@@ -118,8 +118,8 @@ function place(s) {
 }
 const frames = (list, dist, d, h) => list.map(([x, y, r, sx, sy, op = 1]) => ({transform: `translate(${x * dist * d / Rig.zoom}px,${y * h / Rig.zoom}px) rotate(${r * d}deg) scale(${sx},${sy})`, opacity: op}));
 
-function context(s, turn) {
-  const foe = other(s), d = -out(s), A = place(s), B = place(foe), D = Math.abs(B.x - A.x), mv = $("f" + s).firstElementChild, fmv = $("f" + foe).firstElementChild;
+function context(s, turn, dir) {
+  const foe = other(s), d = dir || -out(s), A = place(s), B = place(foe), D = Math.abs(B.x - A.x), mv = $("f" + s).firstElementChild, fmv = $("f" + foe).firstElementChild;
   const [kind, cols] = STUFF[turn.att.id];
   const play = (el, list, ms, easing, dist, h) => {
     if (skipping || calm.matches) return;
@@ -337,8 +337,8 @@ async function start(replay, guess, why) {
 // Distances are in percent of the creature's box, so it stays put when the arena changes size.
 // Resolves when it has come to rest. With no time given, it is simply laid down.
 const HOPS = [[0, .48, .36], [.48, .78, .19], [.78, .94, .065]]; // [start, end, height] of the flight and each bounce
-function topple(s, ms = 0) {
-  const f = $("f" + s), el = f.firstElementChild, img = f.querySelector("img"), d = out(s), nw = img.naturalWidth || 1, nh = img.naturalHeight || 1, k = 1 / Math.max(nw, nh), w = nw * k, h = nh * k;
+function topple(s, ms = 0, dir) {
+  const f = $("f" + s), el = f.firstElementChild, img = f.querySelector("img"), d = dir || out(s), nw = img.naturalWidth || 1, nh = img.naturalHeight || 1, k = 1 / Math.max(nw, nh), w = nw * k, h = nh * k;
   // Tall creatures end up on their side. Wide ones would look upright that way, so they roll onto their back.
   const end = (nw / nh > 1.095 ? 172 : 102) * d, top = .38 - h; // the box turns around a point 62% of the way down
   // Read the artwork's real outline, so it touches the ground exactly at every angle instead of hovering
@@ -547,7 +547,18 @@ function closeTitle() {
 $("start").addEventListener("click", closeTitle);
 addEventListener("keydown", e => { if (intro && !e.repeat && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); closeTitle(); } });
 
-addEventListener("hashchange", () => { if (location.hash.slice(1) !== hash() && readHash()) intro ? closeTitle() : setup(); });
-if (readHash()) { delete document.body.dataset.intro; draw(); } else openTitle();
+// ---- Two-player mode (versus.js), opened with a secret code on the title screen ----
+const CODE = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"]; let typed = [], leaf = [], usual = speed;
+function openVersus() {
+  if (versus) return; intro = false; versus = true; clearInterval(titleTimer); typed = []; leaf = []; usual = speed; speed = 1; stage.classList.remove("flat"); body.dataset.vs = ""; delete body.dataset.intro; body.dataset.phase = "versus"; scrollTo(0, 0); draw(); Versus.open();
+}
+function closeVersus() { versus = false; speed = usual; Rig.ease = 1; delete body.dataset.vs; setup(); if (location.hash) history.replaceState(null, "", location.pathname + location.search); openTitle(); }
+addEventListener("keydown", e => { if (!intro) return; typed = [...typed, e.key.length === 1 ? e.key.toLowerCase() : e.key].slice(-CODE.length); if (typed.join() === CODE.join()) { e.preventDefault(); openVersus(); } });
+$("title").querySelector("img").addEventListener("click", e => { const r = e.target.getBoundingClientRect(); if ((e.clientX - r.left) / r.width < .74 || (e.clientY - r.top) / r.height > .5) return; leaf = [...leaf, e.timeStamp].slice(-5); if (leaf.length === 5 && leaf[4] - leaf[0] < 4000) openVersus(); });
+Versus.wire({state, stage, Rig, calm, face, draw, pose, place, context, say, topple, freeze, label, wait, logoButton, FREEZE, KO, exit: closeVersus,
+  slow(v) { slow = v; FX.setSpeed(v); }, fresh() { run++; skipping = true; wakers.forEach(f => f()); skipping = false; slow = 1; frozen = 0; paused = []; FX.clear(); FX.setAir(state.arena); FX.setSpeed(1); document.querySelectorAll(".num").forEach(n => n.remove()); }});
+
+addEventListener("hashchange", () => { if (location.hash === "#versus") return openVersus(); if (versus) return; if (location.hash.slice(1) !== hash() && readHash()) intro ? closeTitle() : setup(); });
+if (readHash()) { delete document.body.dataset.intro; draw(); } else { openTitle(); if (location.hash === "#versus") openVersus(); }
 chip();
 }

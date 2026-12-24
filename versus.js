@@ -1,0 +1,192 @@
+// Versus mode: two players, one screen, best of three rounds. The rules are in duel.js; this file handles the controls, screens and animation.
+const Versus = (() => {
+  const root = document.getElementById("vs"), body = document.body, $ = id => document.getElementById(id), SIDES = ["L", "R"], other = s => s === "L" ? "R" : "L";
+  // Physical key positions, so other keyboard layouts work too
+  const KEYS = {KeyA: ["L", "l"], KeyD: ["L", "r"], KeyW: ["L", "u"], KeyS: ["L", "b"], KeyF: ["L", "a"], KeyG: ["L", "p"], ArrowLeft: ["R", "l"], ArrowRight: ["R", "r"], ArrowUp: ["R", "u"], ArrowDown: ["R", "b"], KeyK: ["R", "a"], KeyL: ["R", "p"]};
+  const PAD = {0: "u", 1: "b", 2: "a", 3: "p", 4: "b", 5: "b", 12: "u", 13: "b", 14: "l", 15: "r"};
+  const HELP = {L: [["A D", "Move"], ["W", "Jump"], ["S", "Block"], ["F", "Attack"], ["G", "Special"]], R: [["← →", "Move"], ["↑", "Jump"], ["↓", "Block"], ["K", "Attack"], ["L", "Special"]]};
+  const touch = matchMedia("(pointer: coarse)");
+  let G, mode = "off", w = null, held = {L: {}, R: {}}, pads = {}, last = 0, hold = 0, match = 0, cursor = {L: 0, R: 8}, locked = {L: false, R: false}, wantPause = false, raf = 0, cry = 0;
+  const el = {}; // parts of the score display
+
+  // ---- Controls: keyboard, touch buttons and game controllers all end up in act() ----
+  function act(s, k, down) {
+    if (down === !!held[s][k]) return; held[s][k] = down; if (!down) return;
+    if (mode === "fight") { if ((k === "a" || k === "p") && w) Duel.press(w[s], k); }
+    else if (mode === "select") choose(s, k); else if (mode === "menu") menu(k);
+  }
+  addEventListener("keydown", e => {
+    if (mode === "off" || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === "Escape" || e.code === "KeyP") { e.preventDefault(); if (!e.repeat) mode === "fight" ? pause() : mode === "select" ? close() : resume && resume(); return; }
+    const k = KEYS[e.code]; if (!k) return; e.preventDefault(); if (!e.repeat) act(...k, true);
+  });
+  addEventListener("keyup", e => { const k = KEYS[e.code]; if (k && mode !== "off") act(...k, false); });
+  const letGo = () => { held = {L: {}, R: {}}; };
+  addEventListener("blur", () => { letGo(); if (mode === "fight") pause(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden && mode === "fight") pause(); });
+  function pollPads() { // one controller plays the right side; two take a side each
+    const list = [...(navigator.getGamepads?.() || [])].filter(p => p?.connected);
+    list.slice(0, 2).forEach((p, i) => {
+      const s = list.length > 1 ? SIDES[i] : "R", now = {}; p.buttons.forEach((b, n) => { if (PAD[n] && b.pressed) now[PAD[n]] = true; }); const [x = 0, y = 0] = p.axes; if (x < -.5) now.l = true; if (x > .5) now.r = true; if (y < -.6) now.u = true; if (y > .6) now.b = true;
+      const was = pads[p.index] || {}; for (const k of "lrubap") if (!!now[k] !== !!was[k]) act(s, k, !!now[k]);
+      const st = !!p.buttons[9]?.pressed; if (st && !was.st) mode === "fight" ? pause() : resume && resume(); now.st = st; pads[p.index] = now;
+    });
+  }
+
+  // ---- Choosing creatures ----
+  const cols = () => getComputedStyle($("vsGrid")).gridTemplateColumns.split(" ").length;
+  const bars = c => [["Power", c.power], ["Guard", c.guard], ["Speed", c.speed]].map(([n, v]) => `<li><span>${n}</span><i style="--v:${v * 10}%"></i></li>`).join("");
+  function side(s) {
+    const c = CREATURES[cursor[s]], n = s === "L" ? 1 : 2;
+    return `<h2>Player ${n}</h2><div class="vsArt"><img src="creatures/${c.id}.webp" alt=""></div><h3>${c.name}</h3><ul class="vsStats">${bars(c)}</ul><p class="vsPerk">${Duel.PERKS[Duel.perk(c)]}</p><p class="vsReady" aria-live="polite">${locked[s] ? "Ready!" : touch.matches ? (s === "L" || locked.L ? "Tap a creature" : "Your turn is next") : `Press <kbd>${s === "L" ? "F" : "K"}</kbd> to pick`}</p>`;
+  }
+  function select() {
+    mode = "select"; resume = null; match++; locked = {L: false, R: false}; letGo(); G.fresh(); Sound.setFight(false); tidy(); root.className = "vsSelect"; body.removeAttribute("data-fighting");
+    root.innerHTML = `<div class="vsTop"><button type="button" data-do="exit">Exit</button><p>Best of 3 rounds. The arena is picked at random.</p></div>
+      <section class="vsSide" data-s="L" aria-label="Player 1">${side("L")}</section>
+      <div id="vsGrid" role="group" aria-label="Creatures">${CREATURES.map((c, i) => `<button type="button" class="in-${c.home}" data-i="${i}" tabindex="-1" style="background-image:url(homes/${c.home}.webp)" aria-label="${c.name}"><img src="creatures/${c.id}.webp" alt=""></button>`).join("")}</div>
+      <section class="vsSide" data-s="R" aria-label="Player 2">${side("R")}</section>
+      <div class="vsHelp">${SIDES.map(s => `<dl>${HELP[s].map(([k, v]) => `<div><dt>${k.split(" ").map(x => `<kbd>${x}</kbd>`).join("")}</dt><dd>${v}</dd></div>`).join("")}</dl>`).join(`<p>Land and block hits to fill your power bar, then use your special. Block or jump to stop a rival's.</p>`)}</div>`;
+    mark();
+  }
+  function mark() { [...$("vsGrid").children].forEach((b, i) => { b.classList.toggle("p1", cursor.L === i); b.classList.toggle("p2", cursor.R === i); b.classList.toggle("ok1", cursor.L === i && locked.L); b.classList.toggle("ok2", cursor.R === i && locked.R); }); }
+  function show(s) { const box = root.querySelector(`.vsSide[data-s=${s}]`); box.innerHTML = side(s); box.classList.toggle("ok", locked[s]); mark(); }
+  function choose(s, k) {
+    if (k === "a") { if (!locked[s]) lock(s); return; }
+    if (k === "p") { if (locked[s] && !(locked.L && locked.R)) { locked[s] = false; show(s); } return; } // changed their mind
+    if (locked[s]) return; const n = CREATURES.length, c = cols(), i = cursor[s], to = {l: i - 1, r: i + 1, u: i - c, b: i + c}[k]; if ((k === "l" || k === "r") ? true : to >= 0 && to < n) { cursor[s] = (to + n) % n; Sound.click(); show(s); }
+  }
+  function lock(s) { locked[s] = true; const c = CREATURES[cursor[s]]; Sound.coin(); Sound.cry(c.id); Sound.loadVoices(c.id); SIDES.forEach(show); if (locked.L && locked.R) { const id = match; setTimeout(() => id === match && mode === "select" && begin(), 750); } }
+  root.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.i) { const s = !locked.L ? "L" : !locked.R ? "R" : null; if (s) { cursor[s] = +b.dataset.i; lock(s); } b.blur(); }
+    if (b.dataset.do) ({exit: close, resume: () => resume && resume(), pause, rematch: () => begin(true), pick: select})[b.dataset.do]();
+  });
+
+  // ---- A match ----
+  function hud() {
+    const pips = s => `<div class="vsPips">${"<i></i>".repeat(Duel.RULE.rounds)}</div>`;
+    root.className = "vsFight"; root.innerHTML = SIDES.map(s => `<div class="vsBar" data-s="${s}"><div class="vsName"><b>${CREATURES[cursor[s]].name}</b>${pips(s)}</div><div class="bar"><i class="lag"></i><i class="hp"></i></div><div class="vsPower"><i></i><span>Special ready!</span></div></div>`).join("") + `<div id="vsTime" role="timer">60</div><button type="button" id="vsPause" data-do="pause" aria-label="Pause">❚❚</button>`
+      + `<div class="vsTouch">${SIDES.map(s => `<div data-s="${s}">${[["p", "⭐", "Special"], ["u", "▲", "Jump"], ["a", "🥊", "Attack"], ["l", "◀", "Left"], ["b", "🛡️", "Block"], ["r", "▶", "Right"]].map(([k, t, n]) => `<button type="button" tabindex="-1" data-k="${k}" aria-label="${n}">${t}</button>`).join("")}</div>`).join("")}</div><div id="vsMenu" hidden></div>`;
+    for (const s of SIDES) { const b = root.querySelector(`.vsBar[data-s=${s}]`); el[s] = {hp: b.querySelectorAll(".bar i"), power: b.querySelector(".vsPower i"), box: b, pips: b.querySelectorAll(".vsPips i"), was: {}}; }
+    el.time = $("vsTime");
+    root.querySelectorAll(".vsTouch button").forEach(b => { const s = b.parentElement.dataset.s, k = b.dataset.k; b.addEventListener("pointerdown", e => { e.preventDefault(); b.setPointerCapture(e.pointerId); act(s, k, true); }); for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) b.addEventListener(t, () => act(s, k, false)); b.addEventListener("contextmenu", e => e.preventDefault()); });
+  }
+  function score() {
+    for (const s of SIDES) {
+      const f = w[s], e = el[s], k = f.hp / 100;
+      if (e.was.hp !== f.hp) { e.was.hp = f.hp; e.hp.forEach(i => i.style.transform = `scaleX(${k})`); e.hp[1].className = "hp" + (k < .25 ? " low" : k < .55 ? " mid" : ""); if (f.hp > 0 && k <= .3) Sound.setDanger(true); }
+      if (e.was.power !== f.power) { e.was.power = f.power; e.power.style.transform = `scaleX(${f.power / 100})`; if (e.box.classList.contains("full") !== f.power >= 100) { e.box.classList.toggle("full"); if (f.power >= 100) Sound.coin(); } }
+      if (e.was.wins !== f.wins) { e.was.wins = f.wins; e.pips.forEach((p, i) => p.classList.toggle("on", i < f.wins)); }
+    }
+    const t = String(Math.ceil(w.left)); if (el.time.textContent !== t) { el.time.textContent = t; el.time.classList.toggle("late", w.left <= 10); if (w.left <= 5 && w.left > 0 && w.live) Sound.beep(); }
+  }
+  const box = s => $("f" + s), mover = s => box(s).firstElementChild, nap = ms => new Promise(r => setTimeout(r, ms));
+  function begin(again) {
+    const id = ++match; if (!again) for (const s of SIDES) G.state[s] = CREATURES[cursor[s]].id;
+    G.state.slot = ""; const list = ARENAS.map(a => a.id).filter(a => a !== G.state.arena); G.state.arena = list[Math.random() * list.length | 0];
+    mode = "wait"; resume = null; w = null; tidy(); body.dataset.fighting = ""; hud(); G.fresh(); G.draw(); G.state.slot = ""; for (const s of SIDES) { Sound.loadVoices(G.state[s]); Sound.preload("move-" + G.state[s]); Sound.preload(G.state[s]); }
+    round(id, null, 1);
+  }
+  function tidy() { for (const s of SIDES) { const f = box(s), m = f.firstElementChild; m.getAnimations().forEach(a => a.cancel()); m.style.transform = ""; m.style.opacity = ""; f.classList.remove("out", "hurt", "shift", "guard", "dizzy", "safe", "rival"); f.style.zIndex = ""; } $("call").textContent = ""; }
+  async function round(id, old, n) {
+    w = Duel.round(byId[G.state.L], byId[G.state.R], G.state.arena, old); if (old) tidy(); G.fresh(); G.Rig.ease = 1; hold = 0; box("R").classList.toggle("rival", G.state.L === G.state.R); mode = "wait"; score(); Sound.setFight(true); Sound.setDanger(false);
+    run(); await nap(n === 1 ? 1300 : 300); if (id !== match) return; // the first round waits for both to beam in
+    G.say(n > 2 ? "Final round" : `Round ${n}`); Sound.beep(); await nap(1250); if (id !== match) return;
+    G.say("Fight!", true); Sound.beep(true); Sound.say("fight"); mode = "fight"; last = performance.now(); await nap(700); if (id === match && $("call").textContent === "Fight!") $("call").textContent = "";
+    if (wantPause || document.hidden) pause();
+  }
+  const words = {};
+  function run() { cancelAnimationFrame(raf); last = performance.now(); raf = requestAnimationFrame(frame); }
+  function frame(now) {
+    if (mode === "off") return; raf = requestAnimationFrame(frame); pollPads(); if (!w || !["fight", "wait", "end"].includes(mode)) { last = now; return; }
+    let dt = Math.min(.05, (now - last) / 1000); last = now; if (now < hold) return; if (mode === "end") dt *= G.KO.slow;
+    const cinema = SIDES.some(s => w[s].act?.kind === "special"); G.Rig.ease = cinema ? 0 : .16; // the camera holds still during a special, so its effects land in the right place
+    const half = G.stage.clientWidth / 2 / G.Rig.ppu / G.Rig.zoom - 1.7; w.view = cinema ? [G.Rig.pan - half, G.Rig.pan + half] : null;
+    if (mode !== "wait") for (let left = dt; left > 0; left -= 1 / 120) Duel.step(w, Math.min(left, 1 / 120), mode === "fight" ? held : {L: {}, R: {}}, tell);
+    show3(now / 1000); score();
+  }
+  // Puts both creatures where the rules say they are
+  function show3(t) {
+    const {Rig} = G; for (const s of SIDES) Rig.off[s] = w[s].x - (s === "L" ? -1 : 1) * Rig.half || 1e-6; G.pose();
+    for (const s of SIDES) {
+      const f = w[s], b = box(s), a = f.act; if (b.classList.contains("out")) continue;
+      G.face(s, (s === "L") !== (f.face > 0)); b.classList.toggle("guard", f.block); b.style.setProperty("--g", f.guard / 100); b.classList.toggle("dizzy", f.broken); b.classList.toggle("safe", f.safe > 0 && f.stun <= 0); b.classList.toggle("faint", f.perk === "camo" && f.still > .7);
+      if (a?.kind === "special" || mode === "wait") continue;
+      let x = 0, r = 0, sx = 1, sy = 1; const u = Rig.ppu;
+      if (a) { const q = a.t / a.up, out = Math.max(0, 1 - Math.max(0, a.t - a.up - .06) / .2); if (q < 1) { x = -.35 * q; r = -9 * q; sx = 1 - .05 * q; } else { x = .8 * out; r = 11 * out; sx = 1 + .12 * out; sy = 1 - .07 * out; } }
+      else if (f.stun > 0) { const q = Math.min(1, f.stun / .25); x = -.15 * q; r = f.broken ? Math.sin(t * 9) * 7 : -15 * q; sy = 1 - .05 * q; }
+      else if (f.block) { x = -.1; r = -4; sx = 1.05; sy = .92; }
+      else if (f.y > 0) { const v = Math.max(-1, Math.min(1, f.vy / 16)); sy = 1 + .1 * Math.abs(v); sx = 1 - .07 * Math.abs(v); r = -v * 8; }
+      else if (Math.abs(f.vx) > .5) { r = Math.sin(t * 13) * 4 + Math.sign(f.vx) * f.face * 4; sy = 1 + Math.abs(Math.sin(t * 13)) * .035; }
+      mover(s).style.transform = `translate(${(x * f.face * u).toFixed(1)}px,${(-f.y * u).toFixed(1)}px) rotate(${(r * f.face).toFixed(1)}deg) scale(${sx.toFixed(3)},${sy.toFixed(3)})`;
+    }
+  }
+  const sideOf = f => f === w.L ? "L" : "R";
+  function at(f) { const s = sideOf(f), p = G.place(s), up = f.act?.kind === "special" ? 0 : f.y * G.Rig.ppu * G.Rig.zoom; return {...p, y: p.y - up, top: p.top - up}; }
+  function pop(p, text, cls = "") { const n = document.createElement("div"); n.className = "num" + cls; n.textContent = text; n.style.left = p.x + "px"; n.style.top = Math.max(150, p.top) + "px"; n.style.animationDuration = "1s"; G.stage.append(n); setTimeout(() => n.remove(), 1000); }
+  const shake = () => { window.World?.shake(1); G.stage.classList.remove("shake"); void G.stage.offsetWidth; G.stage.classList.add("shake"); };
+
+  // Everything the rules report turns into sound and pictures here
+  function tell(what, e) {
+    const now = performance.now();
+    if (what === "swing") { Sound.swish(); if (now - cry > 900 && Math.random() < .4) { cry = now; Sound.cry(e.f.c.id); } }
+    if (what === "jump") Sound.swish();
+    if (what === "land") { const p = G.place(sideOf(e.f)); FX.emit("dust", p.x, p.floor - 4, 6, {a: -Math.PI / 2, spread: 2.8, v: [40, 160], c: ["#ffffff88"]}); }
+    if (what === "shoot") { const p = at(e.f), [k, c] = STUFF[e.f.c.id], v = 15 * G.Rig.ppu * G.Rig.zoom; FX.emit(k, p.x + e.f.face * p.w * .35, p.y, 12, {a: e.f.face > 0 ? 0 : Math.PI, spread: .16, v: [v * .85, v * 1.05], g: 40, drag: 1, life: [.4, .6], s: [5, 9], c, aim: k === "spine"}); }
+    if (what === "special") special(e.f, e.o);
+    if (what === "dodge") { G.label("Dodged!", at(e.d), "dodge"); Sound.dodge(); }
+    if (what === "parry") { const p = at(e.d), x = p.x + e.d.face * p.w * .4; G.label("Parry!", p, "parry"); Sound.parry(); FX.ring(x, p.y, p.h * .7, "#8df0ff", 420, 12); FX.emit("star", x, p.y, 18, {v: [160, 480], c: ["#fff", "#8df0ff", "#ffd21f"], s: [4, 9]}); hold = now + 90; }
+    if (what === "block") { const p = at(e.d); Sound.block(); FX.emit("star", p.x + e.d.face * p.w * .4, p.y, 7, {v: [90, 300], c: ["#fff", "#9fdcff"], s: [3, 7]}); if (e.kind === "special") { G.label("Blocked!", p, "block"); shake(); } hold = now + 40; }
+    if (what === "break") { const p = at(e.d); G.label("Guard broken!", p, "parry"); Sound.block(); Sound.thud(.8); FX.emit("shard", p.x, p.y, 26, {v: [160, 520], c: ["#bfeaff", "#fff"], s: [4, 10]}); shake(); }
+    if (what === "hurt") {
+      const p = at(e.d), [k, c] = STUFF[e.a.c.id], big = e.kind === "special", m = matchup(e.a.c, e.d.c, w.arena).v, s = sideOf(e.d); FX.emit(k, p.x, p.y, big ? 24 : 10, {c, box: 14, v: [120, big ? 480 : 340]}); if (!big) FX.ring(p.x - e.d.face * -.3 * p.w, p.y, 46, "#fff", 200, 7);
+      Sound.hit(big || e.down ? 1 : .5, m < .9 && e.d.hp > 0, e.d.c.tags, e.d.hp <= 0); if (e.d.hp > 0 && now - cry > 260) { cry = now; Sound.cry(e.d.c.id, true); }
+      pop(p, `-${e.n}`, m > 1.1 ? " strong" : m < .9 ? " weak" : ""); if (e.d.combo > 1) { words.combo = e.d.combo; G.label(`${e.d.combo} hits!`, {...p, top: p.top - 40}, "dodge"); }
+      box(s).classList.add("hurt"); setTimeout(() => box(s).classList.remove("hurt"), 130); if (e.d.hp > 0) { if (big) { shake(); G.freeze(G.FREEZE.special, p); hold = now + G.FREEZE.special; } else hold = now + (e.down ? 95 : 55); }
+    }
+    if (what === "ko") over(e.d, e.a); if (what === "time") over(null);
+  }
+  // Special moves reuse the hand-made animations from attacks.js; the rules decide whether they connect
+  async function special(f, o) {
+    const id = match, now = w, s = sideOf(f), m = mover(s), c = G.context(s, {att: f.c, def: o.c, special: true, damage: 0, left: 1, strong: 1, defense: "", note: ""}, f.face), stale = () => id !== match || now !== w, never = new Promise(() => {}), when = p => p.then(v => stale() ? never : v);
+    m.style.transform = ""; mover(other(s)).getAnimations().forEach(a => a.cancel()); box(s).classList.remove("guard", "faint"); box(s).style.zIndex = 4; let hit = false;
+    G.say(`${f.c.move}!`); Sound.say(`move-${f.c.id}`, 1.9); Sound.power(f.c.hit, 1, .7);
+    const land = () => { if (!hit && !stale()) { hit = true; Duel.land(now, f, tell); } return when(G.wait(260)); };
+    const ctx = {...c, wait: ms => when(c.wait(ms)), after: (ms, fn) => c.after(ms, () => stale() || fn()), move: (...a) => stale() ? never : when(c.move(...a)), hit: land};
+    if (G.calm.matches) { await ctx.wait(600); await land(); } else await ATTACKS[f.c.id](ctx);
+    if (stale()) return; land(); box(s).classList.remove("shift"); m.getAnimations().forEach(a => a.cancel()); box(s).style.zIndex = ""; Duel.done(f); if ($("call").textContent === `${f.c.move}!`) $("call").textContent = "";
+    if (wantPause && mode === "fight") pause();
+  }
+
+  // ---- End of a round, end of the match ----
+  async function over(loser, by) {
+    const id = match, now = w; mode = "end"; wantPause = false; let win = by; $("call").textContent = "";
+    if (loser) {
+      const s = sideOf(loser), p = at(loser); loser.y = 0; loser.push = 0; loser.act = null; mover(s).style.transform = ""; box(s).classList.add("out"); box(s).classList.remove("guard", "dizzy", "safe", "faint");
+      G.slow(G.KO.slow); const fall = G.topple(s, G.KO.ms, Math.sign(loser.x - by.x) || 1); shake(); G.freeze(G.FREEZE.ko, p); hold = performance.now() + G.FREEZE.ko; setTimeout(() => id === match && Sound.yell(loser.c.id), 90); G.say("K.O.!", true); await fall; if (id !== match) return; G.slow(1);
+    } else { G.say("Time!"); Sound.beep(true); await nap(1500); if (id !== match) return; win = now.L.hp === now.R.hp ? null : now.L.hp > now.R.hp ? now.L : now.R; }
+    const n = now.L.wins + now.R.wins + 1; if (!win) { G.say("Draw! Play it again"); await nap(1700); if (id === match) round(id, now, n); return; }
+    win.wins++; score(); const s = sideOf(win), p = G.place(s), who = s === "L" ? "Player 1" : "Player 2", [k, c] = STUFF[win.c.id], final = win.wins >= Duel.RULE.rounds;
+    G.say(final ? `${who} wins!` : `${win.c.name} wins round ${n}`); FX.emit(k, p.x, p.y, final ? 50 : 24, {a: -Math.PI / 2, spread: 2.4, v: [200, 560], c, s: [4, 10], life: [.8, 1.6]});
+    if (!G.calm.matches) mover(s).animate([0, -.16, 0, -.1, 0].map((y, i) => ({transform: `translateY(${y * 100}%) scale(${i % 2 ? .96 : 1.06},${i % 2 ? 1.06 : .93})`})), {duration: 900, easing: "ease-in-out"});
+    if (!final) { Sound.coin(); await nap(1900); if (id === match) round(id, now, n + 1); return; }
+    Sound.fanfare(); setTimeout(() => id === match && Sound.say(win.c.id), 650); for (let i = 0; i < 4; i++) setTimeout(() => id === match && FX.emit("star", FX.R(.15, .85) * G.stage.clientWidth, -10, 16, {a: Math.PI / 2, spread: 1.6, v: [60, 260], g: 160, c: ["#ffd21f", "#5cc8ff", "#7be04a", "#ff7a59", "#fff"], s: [5, 11], life: [1.6, 2.6]}), i * 260);
+    await nap(2600); if (id !== match) return; $("call").textContent = "";
+    panel(`<h2>${who} wins the match!</h2><p>${win.c.name} beat ${win === now.L ? now.R.c.name : now.L.c.name}, ${win.wins} rounds to ${(win === now.L ? now.R : now.L).wins}.</p>`, [["rematch", "🥊 Rematch"], ["pick", "Change creatures"], ["exit", "Exit"]]);
+  }
+
+  // ---- Pause and results menus: either player can use them ----
+  let resume = null;
+  function panel(html, buttons) { mode = "menu"; letGo(); const m = $("vsMenu"); m.innerHTML = `<div role="dialog" aria-modal="true">${html}<div class="vsButtons">${buttons.map(([d, t]) => `<button type="button" data-do="${d}">${t}</button>`).join("")}</div></div>`; m.hidden = false; m.querySelector("button").focus({preventScroll: true}); }
+  function menu(k) { const l = [...$("vsMenu").querySelectorAll("button")], i = l.indexOf(document.activeElement); if (k === "a") return (l[i] || l[0]).click(); const d = {u: -1, l: -1, b: 1, r: 1}[k]; if (d) { l[(i + d + l.length) % l.length].focus(); Sound.click(); } }
+  function pause() {
+    if (mode === "wait") { wantPause = true; return; } if (mode !== "fight") return;
+    if (SIDES.some(s => w[s].act?.kind === "special")) { wantPause = true; return; } // finishes the special first
+    wantPause = false; Sound.setFight(false); panel("<h2>Paused</h2>", [["resume", "Keep fighting"], ["pick", "Change creatures"], ["exit", "Exit"]]);
+    resume = () => { resume = null; $("vsMenu").hidden = true; document.activeElement?.blur(); mode = "fight"; last = performance.now(); Sound.setFight(true); if (SIDES.some(s => w[s].hp <= 30)) Sound.setDanger(true); };
+  }
+  function close() { mode = "off"; match++; w = null; resume = null; cancelAnimationFrame(raf); letGo(); tidy(); box("R").classList.remove("rival"); body.removeAttribute("data-fighting"); root.hidden = true; root.innerHTML = ""; G.exit(); }
+  function open() { root.hidden = false; Sound.fanfare(); document.activeElement?.blur(); select(); run(); }
+  return {wire: g => G = g, open, _w: () => ({w, mode, held})};
+})();

@@ -241,3 +241,45 @@ button.in-desert{--edge:#f0a04b}button.in-savanna{--edge:#f2c230}button.in-rainf
   #sound{bottom:8px;right:8px}#chip{bottom:8px;left:8px;height:44px}.fine,.medals small{font-size:14px}#sound button{width:44px;height:44px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}.num{display:none}}
+
+/* Versus mode: two players, full window */
+[data-vs]{overflow:hidden}[data-vs] #stage{position:fixed;inset:0;z-index:30;height:auto;touch-action:none;user-select:none;-webkit-user-select:none}
+[data-vs] main>:not(#stage),[data-vs] #stage>:is(.hud,#logo,#chip,#next,#title,#go){visibility:hidden!important}
+[data-vs]:not([data-fighting]) .fighter{visibility:hidden}[data-vs] .fighter{pointer-events:none;bottom:12%;will-change:transform}[data-vs] .fighter::before{opacity:.8}
+[data-vs] #sound{right:auto;left:50%;translate:-50%;bottom:10px;z-index:8}[data-vs] #sound button{width:44px;height:44px}[data-vs]:not([data-fighting]) #sound{display:none}
+#vs{position:absolute;inset:0;z-index:7;pointer-events:none}#vs[hidden]{display:none}#vs button,#vs .vsTouch button{pointer-events:auto}
+.rival img{filter:hue-rotate(150deg)}.faint .mv{opacity:.38;transition:opacity .4s}.safe .mv{animation:blink .16s steps(2) infinite}@keyframes blink{50%{opacity:.45}}
+.guard::after{content:"";position:absolute;inset:2% 4% -2%;border-radius:50%;border:5px solid #dff6ff;background:radial-gradient(circle at 40% 30%,#ffffff55,#4db8ff44 60%,#4db8ff88);opacity:calc(.25 + var(--g,1)*.75)}
+.dizzy::after{content:"💫";position:absolute;left:50%;top:-4%;translate:-50%;font-size:calc(var(--s)*.18);animation:float .5s infinite}
+.vsBar{position:absolute;top:14px;left:max(14px,2.5vw);width:min(41%,560px);color:#fff}.vsBar[data-s=R]{left:auto;right:max(14px,2.5vw)}
+.vsBar .bar{height:26px;border-radius:10px;box-shadow:0 3px 0 #0005}.vsBar[data-s=L] .bar i,.vsBar[data-s=L] .vsPower i{transform-origin:right}.vsBar[data-s=R] .bar i,.vsBar[data-s=R] .vsPower i{transform-origin:left}
+.vsBar .bar i{transition-duration:.12s}.vsBar .bar .lag{transition:transform .5s .35s}
+.vsName{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:4px}.vsBar[data-s=R] .vsName{flex-direction:row-reverse}
+.vsName b,.vsSide h2,.vsSide h3,#vsMenu h2,#vsTime{font-family:"Lilita One",Impact,sans-serif;font-weight:400;line-height:1.05}
+.vsName b{font-size:clamp(17px,2.4vw,30px);-webkit-text-stroke:6px var(--ink);paint-order:stroke fill}
+.vsPips{display:flex;gap:6px}.vsPips i{width:20px;height:20px;border-radius:50%;background:var(--ink);border:3px solid #fff}.vsPips .on{background:var(--sun);box-shadow:0 0 10px var(--sun)}
+.vsPower{position:relative;height:16px;width:72%;margin-top:6px;background:var(--ink);border:3px solid #fff;border-radius:9px;overflow:hidden}.vsBar[data-s=R] .vsPower{margin-left:auto}
+.vsPower i{position:absolute;inset:0;background:linear-gradient(#7fe0ff,#1c86f2);transform:scaleX(0);transition:transform .15s}.vsPower span{display:none;position:absolute;inset:0;font:800 12px/10px Nunito,sans-serif;text-align:center;color:var(--ink)}
+.full .vsPower{height:22px}.full .vsPower i{background:linear-gradient(#fff27a,#ffb400);animation:glow .5s infinite alternate}.full .vsPower span{display:block;font-size:13px;line-height:16px}@keyframes glow{to{filter:brightness(1.25)}}
+#vsTime{position:absolute;top:14px;left:50%;translate:-50%;font-size:clamp(34px,5vw,58px);color:#fff;-webkit-text-stroke:9px var(--ink);paint-order:stroke fill;font-variant-numeric:tabular-nums}#vsTime.late{color:#ff6a5b}
+#vsPause{position:absolute;top:clamp(58px,8vw,84px);left:50%;translate:-50%;width:44px;padding:0;background:#fff;color:var(--ink);font-size:14px}
+[data-vs] #call{top:24%}
+.vsTouch{display:none}@media(pointer:coarse){.vsHelp dl{display:none!important}.vsHelp{justify-content:center!important}.vsTouch{position:absolute;inset:auto 0 0;display:flex;justify-content:space-between;padding:0 12px 12px}.vsTouch>div{display:grid;grid-template-columns:repeat(3,clamp(46px,7.4vw,74px));gap:8px}.vsTouch button{height:clamp(46px,7.4vw,74px);padding:0;font-size:clamp(20px,3vw,30px);background:#ffffffc9;color:var(--ink);border-radius:18px;touch-action:none}.vsTouch button:active{background:var(--sun)}[data-vs] .fighter{bottom:24%}}
+#vsMenu{position:absolute;inset:0;display:grid;place-content:center;background:#040f3f99;pointer-events:auto;padding:16px}#vsMenu[hidden]{display:none}#vsMenu>div{background:#fff;color:var(--ink);border-radius:24px;padding:28px clamp(20px,4vw,44px);text-align:center;max-width:560px}
+#vsMenu h2{font-size:clamp(28px,4vw,44px);margin:0 0 8px}#vsMenu p{margin:0;font-size:18px}.vsButtons{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:20px}.vsButtons button{background:#e4e9f5;color:var(--ink);font-size:18px;padding:12px 20px}.vsButtons button:first-child{background:var(--sun)}.vsButtons button:focus{outline:4px solid #0a3fc4;outline-offset:3px}
+.vsSelect{background:#04123fcc;color:#fff;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(150px,1fr) minmax(0,4.2fr) minmax(150px,1fr);gap:12px clamp(10px,2vw,28px);padding:12px clamp(12px,2vw,28px);overflow:auto;pointer-events:auto!important}
+.vsTop{grid-column:1/-1;display:flex;align-items:center;gap:16px}.vsTop p{margin:0;font-size:18px}.vsTop button{background:#fff;color:var(--ink)}
+#vsGrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;align-content:center}
+#vsGrid button{position:relative;aspect-ratio:1.1;max-height:18vh;width:100%;min-height:0;padding:3px;background-size:cover;background-position:50% 70%;border:4px solid var(--edge);border-radius:14px}#vsGrid img{display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 3px 3px #0007)}
+#vsGrid .p1{box-shadow:0 0 0 5px #ff5b4a}#vsGrid .p2{box-shadow:0 0 0 5px #3fb4ff}#vsGrid .p1.p2{box-shadow:0 0 0 5px #ff5b4a,0 0 0 10px #3fb4ff}#vsGrid :is(.p1,.p2){z-index:1;transform:scale(1.06)}
+#vsGrid .p1::before,#vsGrid .p2::after{content:"P1";position:absolute;top:-10px;left:-8px;padding:0 7px;border-radius:8px;background:#d8281e;font:800 14px/20px Nunito,sans-serif}#vsGrid .p2::after{content:"P2";left:auto;right:-8px;background:#0a62c9}
+#vsGrid .ok1::before,#vsGrid .ok2::after{outline:3px solid #fff}
+.vsSide{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;min-height:0;gap:6px;border-radius:20px;padding:10px;background:#ff5b4a33}.vsSide[data-s=R]{background:#3fb4ff33}.vsSide.ok{outline:4px solid var(--sun)}
+.vsSide h2{font-size:22px;margin:0}.vsSide h3{font-size:clamp(20px,2.3vw,30px);margin:0;color:#fff}.vsArt{flex:0 1 230px;min-height:70px;width:100%}.vsArt img{width:100%;height:100%;object-fit:contain}.vsSide[data-s=R] .vsArt img{scale:1}
+.vsStats{list-style:none;padding:0;margin:0;width:100%;max-width:210px;font-size:15px}.vsStats li{display:flex;align-items:center;gap:8px}.vsStats span{width:52px;text-align:left}.vsStats i{flex:1;height:9px;border-radius:5px;background:linear-gradient(90deg,var(--sun) var(--v),#0006 var(--v))}
+.vsPerk{margin:0;font-size:15px;line-height:1.3;min-height:2.6em}.vsReady{margin:0;font-weight:800;font-size:17px}
+kbd{display:inline-block;min-width:26px;padding:1px 6px;margin-right:3px;border-radius:7px;background:#fff;color:var(--ink);font:800 15px/24px Nunito,sans-serif;text-align:center;box-shadow:0 2px 0 #0007}
+.vsHelp{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:20px}.vsHelp dl{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0}.vsHelp div{display:flex;align-items:center;gap:4px}.vsHelp dd{margin:0;font-size:15px}.vsHelp p{margin:0;max-width:330px;font-size:15px;text-align:center;line-height:1.3}
+@media(max-width:900px){.vsHelp p{display:none}#vsGrid{grid-template-columns:repeat(6,minmax(0,1fr))}.vsPerk{display:none}}
+@media(max-width:760px){.vsSelect{grid-template:auto auto minmax(0,1fr)/1fr 1fr}#vsGrid{grid-column:1/-1;grid-row:3;align-content:start}.vsHelp{display:none}.vsStats{display:none}.vsArt{flex-basis:90px}.vsTop p{font-size:15px}.vsBar{width:calc(50% - 44px)}[data-vs] #call{top:150px}}
+@media(max-height:560px){.vsArt{flex-basis:80px}.vsPerk,.vsStats{display:none}.vsHelp{display:none}#vsGrid{grid-template-columns:repeat(9,minmax(0,1fr))}}
