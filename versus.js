@@ -43,10 +43,33 @@ const Versus = (() => {
     resume = null; for (const s of ends) await endStreak(s); next();
   }
 
+  // ---- Picture of the controls: a keyboard with both players' keys and hands. Keys light up when pressed ----
+  const WORDS = {l: "Left", r: "Right", u: "Jump", b: "Block", a: "Attack", p: "Special"};
+  function keyboard() {
+    const U = 64, keys = []; // positions are in key widths
+    const row = (y, x, list) => list.forEach(([code, text, w = 1]) => { keys.push([code, text, x, y, w]); x += w; }), abc = t => [...t].map(c => ["Key" + c, c]);
+    row(0, 0, [["", "Tab", 1.5], ...abc("QWERTYUIOP"), ["", "["], ["", "]"], ["", "\\", 1.5]]); row(1, 0, [["", "Caps", 1.75], ...abc("ASDFGHJKL"), ["", ";"], ["", "'"], ["", "Enter", 2.25]]);
+    row(2, 0, [["", "Shift", 2.25], ...abc("ZXCVBNM"), ["", ","], ["", "."], ["", "/"], ["", "Shift", 2.75]]); row(3, 0, [["", "", 1.5], ["", "", 1.25], ["", "", 1.25], ["", "Space", 6], ["", "", 1.25], ["", "", 1.25], ["", "", 2.5]]);
+    row(2, 16.4, [["ArrowUp", "↑"]]); row(3, 15.4, [["ArrowLeft", "←"], ["ArrowDown", "↓"], ["ArrowRight", "→"]]);
+    const caps = keys.map(([code, text, x, y, w]) => { const k = KEYS[code], cx = (x + w / 2) * U; return `<g class="${k ? "use " + k[0] : "idle"}"${k ? ` data-key="${k.join("")}"` : ""}><rect x="${x * U + 3}" y="${y * U + 3}" width="${w * U - 6}" height="${U - 6}" rx="10"/><text x="${cx}" y="${y * U + (k ? 27 : 38)}">${text}</text>${k ? `<text class="does" x="${cx}" y="${y * U + 46}">${WORDS[k[1]]}</text>` : ""}</g>`; }).join("");
+    // A glove: fingertips, then the palm they join and the wrist
+    const glove = (s, name, palm, tips) => { const [px, py] = palm, f = tips.map(([x, y, bx, by = py - .5]) => `M${x * U} ${y * U}L${bx * U} ${by * U}`).join(""), arm = `M${px * U} ${py * U}V${8.4 * U}`; return `<g class="glove ${s}"><g class="rim"><path d="${f}" stroke-width="44"/><path d="${arm}" stroke-width="122"/></g><g class="fill"><path d="${f}" stroke-width="34"/><path d="${arm}" stroke-width="112"/></g><path class="cuff" d="M${(px - .87) * U} ${(py + 1.35) * U}h${1.74 * U}" stroke-width="22"/><text x="${px * U}" y="${(py + .28) * U}">${name}</text></g>`; };
+    const hands = glove("L", "Left", [2.95, 4.75], [[1.45, 2.75, 2.2], [2.25, 2.2, 2.6], [3.25, 2.2, 3.15], [4.25, 2.2, 3.7], [4.6, 3.95, 3.7, 4.8]]) + glove("L", "Right", [6.25, 4.75], [[5.25, 2.2, 5.6], [6.25, 2.2, 6.1], [7, 2.5, 6.6], [7.55, 3.1, 7], [5.35, 4.05, 5.6, 4.8]])
+      + glove("R", "Left", [9.4, 4.75], [[8.1, 3.1, 8.7], [8.55, 2.5, 9], [9.25, 2.2, 9.4], [10.25, 2.2, 10], [10.7, 4.05, 10, 4.8]]) + glove("R", "Right", [16.95, 5.95], [[15.9, 4.18, 16.35], [16.9, 4.18, 16.85], [17.9, 4.18, 17.4], [18.6, 4.7, 17.7], [15.35, 5.1, 16.3, 5.9]]);
+    return `<svg class="vsKeys" viewBox="-6 -4 1224 474" role="img" aria-label="Keyboard. Player 1: left hand on A, S and D, with W to jump; right hand on F to attack and G for the special. Player 2: left hand on K to attack and L for the special; right hand on the arrow keys.">${caps}${hands}</svg>`;
+  }
+  const padPicture = () => `<div class="vsPads">${SIDES.map((s, i) => `<div class="${s}"><h3>Player ${i + 1}</h3><div>${[["p", "⭐"], ["u", "▲"], ["a", "🥊"], ["l", "◀"], ["b", "🛡️"], ["r", "▶"]].map(([k, t]) => `<span data-key="${s + k}">${t}<small>${WORDS[k]}</small></span>`).join("")}</div></div>`).join("")}</div>`;
+  function controls() {
+    const from = mode, back = resume, t = touch.matches; try { sessionStorage.setItem("biomia-keys", 1); } catch {}
+    panel(`<h2>${t ? "Your buttons" : "Where to put your hands"}</h2>${t ? "<p>Player 1 uses the buttons on the left, Player 2 the ones on the right.</p>" + padPicture() : `<div class="vsWho"><b class="L">Player 1</b><b class="R">Player 2</b></div>${keyboard()}<p>Try your keys now: they light up when you press them.</p><p class="vsSmall">Using a controller? Stick moves, <b>A</b> jumps, <b>B</b> blocks, <b>X</b> attacks, <b>Y</b> is your special.</p>`}`, [["ok", "Got it"]]);
+    $("vsMenu").firstElementChild.classList.add("wide"); mode = "keys";
+    resume = () => { resume = null; $("vsMenu").hidden = true; document.activeElement?.blur(); if (from === "select") { mode = "select"; return; } mode = "fight"; pause(); resume = back; };
+  }
+
   // ---- Controls: keyboard, touch buttons and game controllers all end up in act() ----
   function act(s, k, down) {
     if (mode === "sign" && signing?.s === s) { clearTimeout(again); if (down && (k === "u" || k === "b")) { const go = () => { if (mode === "sign" && held[s][k]) { turn(k); again = setTimeout(go, 110); } }; again = setTimeout(go, 380); } } // hold to run through the letters
-    if (down === !!held[s][k]) return; held[s][k] = down; if (!down) return;
+    if (down === !!held[s][k]) return; held[s][k] = down; if (mode === "keys") { root.querySelector(`[data-key="${s + k}"]`)?.classList.toggle("lit", down); if (down) Sound.click(); return; } if (!down) return;
     if (mode === "fight") { if ((k === "a" || k === "p") && w) Duel.press(w[s], k); }
     else if (mode === "select") choose(s, k); else if (mode === "sign") { if (s === signing?.s) turn(k); } else if (mode === "menu") menu(k);
   }
@@ -77,7 +100,7 @@ const Versus = (() => {
   }
   function select() {
     mode = "select"; resume = null; match++; locked = {L: false, R: false}; letGo(); G.fresh(); Sound.setFight(false); tidy(); root.className = "vsSelect"; body.removeAttribute("data-fighting");
-    root.innerHTML = `<div class="vsTop"><button type="button" data-do="exit">Exit</button><button type="button" data-do="hall">🏆 Hall of Fame</button><p>Best of 3 rounds. The arena is picked at random.</p></div>
+    root.innerHTML = `<div class="vsTop"><button type="button" data-do="exit">Exit</button><button type="button" data-do="hall">🏆 Hall of Fame</button><button type="button" data-do="keys">🎮 Controls</button><p>Best of 3 rounds. The arena is picked at random.</p></div>
       <section class="vsSide" data-s="L" aria-label="Player 1">${side("L")}</section>
       <div id="vsGrid" role="group" aria-label="Creatures">${CREATURES.map((c, i) => `<button type="button" class="in-${c.home}" data-i="${i}" tabindex="-1" style="background-image:url(homes/${c.home}.webp)" aria-label="${c.name}"><img src="creatures/${c.id}.webp" alt=""></button>`).join("")}</div>
       <section class="vsSide" data-s="R" aria-label="Player 2">${side("R")}</section>
@@ -96,7 +119,7 @@ const Versus = (() => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.turn) { if (signing) { signing.at = +b.dataset.i; turn(b.dataset.turn); } return; }
     if (b.dataset.i) { const s = !locked.L ? "L" : !locked.R ? "R" : null; if (s) { cursor[s] = +b.dataset.i; lock(s); } b.blur(); }
-    if (b.dataset.do) ({exit: () => leave(close, true), resume: () => resume && resume(), ok: () => resume && resume(), pause, rematch: () => begin(true), pick: () => leave(select), hall, sign: () => signing && signed(), wipe: () => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Really erase? This can't be undone"; return; } Hall.wipe(); resume && resume(); }})[b.dataset.do]();
+    if (b.dataset.do) ({exit: () => leave(close, true), resume: () => resume && resume(), ok: () => resume && resume(), pause, rematch: () => begin(true), pick: () => leave(select), hall, keys: controls, sign: () => signing && signed(), wipe: () => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Really erase? This can't be undone"; return; } Hall.wipe(); resume && resume(); }})[b.dataset.do]();
   });
 
   // ---- A match ----
@@ -220,10 +243,10 @@ const Versus = (() => {
   function pause() {
     if (mode === "wait") { wantPause = true; return; } if (mode !== "fight") return;
     if (SIDES.some(s => w[s].act?.kind === "special")) { wantPause = true; return; } // finishes the special first
-    wantPause = false; Sound.setFight(false); panel("<h2>Paused</h2>", [["resume", "Keep fighting"], ["pick", "Change creatures"], ["exit", "Exit"]]);
+    wantPause = false; Sound.setFight(false); panel("<h2>Paused</h2>", [["resume", "Keep fighting"], ["keys", "🎮 Controls"], ["pick", "Change creatures"], ["exit", "Exit"]]);
     resume = () => { resume = null; $("vsMenu").hidden = true; document.activeElement?.blur(); mode = "fight"; last = performance.now(); Sound.setFight(true); if (SIDES.some(s => w[s].hp <= 30)) Sound.setDanger(true); };
   }
   function close() { mode = "off"; match++; w = null; resume = null; cancelAnimationFrame(raf); letGo(); tidy(); box("R").classList.remove("rival"); body.removeAttribute("data-fighting"); root.hidden = true; root.innerHTML = ""; G.exit(); }
-  function open() { root.hidden = false; Sound.fanfare(); document.activeElement?.blur(); select(); run(); }
+  function open() { root.hidden = false; Sound.fanfare(); document.activeElement?.blur(); select(); run(); let seen; try { seen = sessionStorage.getItem("biomia-keys"); } catch {} if (!seen) controls(); }
   return {wire: g => G = g, open, _w: () => ({w, mode, held, streak})};
 })();
