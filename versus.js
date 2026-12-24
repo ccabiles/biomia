@@ -9,15 +9,50 @@ const Versus = (() => {
   let G, mode = "off", w = null, held = {L: {}, R: {}}, pads = {}, last = 0, hold = 0, match = 0, cursor = {L: 0, R: 8}, locked = {L: false, R: false}, wantPause = false, raf = 0, cry = 0;
   const el = {}; // parts of the score display
 
+  // ---- Win streaks and the hall of fame. Saved in this browser only; streaks last until the tab is closed ----
+  const Hall = (() => {
+    const KEY = "biomia-hall", SIZE = 10, LEAST = 2, RUDE = "ASS FUC FUK FCK FUX SHT CUM DIK DIC COK TIT KKK NIG FAG SEX CNT WTF JIZ HOE SUK".split(" "); let list = [];
+    try { list = JSON.parse(localStorage.getItem(KEY)) || []; } catch {} list = Array.isArray(list) ? list.filter(e => e && /^[A-Z]{3}$/.test(e.name) && e.wins > 0 && byId[e.with]).slice(0, SIZE) : [];
+    const save = () => { try { localStorage.setItem(KEY, JSON.stringify(list)); } catch {} };
+    return {
+      SIZE, rude: n => RUDE.includes(n), fits: n => n >= LEAST && (list.length < SIZE || n > list.at(-1).wins),
+      add(name, wins, c) { const e = {name, wins, with: c}, i = list.findIndex(x => x.wins < wins); list.splice(i < 0 ? list.length : i, 0, e); list = list.slice(0, SIZE); save(); return e; }, // on a tie, whoever got there first stays ahead
+      wipe() { list = []; save(); }, table: mine => list.length ? `<ol class="vsHall">${list.map((e, i) => `<li${e === mine ? ' class="mine"' : ""}><span>${i + 1}</span><img src="creatures/${e.with}.webp" alt="${byId[e.with].name}"><b>${e.name}</b><em>${e.wins} wins</em></li>`).join("")}</ol>` : `<p>No names yet. Win ${LEAST} or more matches in a row to get on the board.</p>`, empty: () => !list.length
+    };
+  })();
+  let streak = {L: {n: 0}, R: {n: 0}}, signing = null, again = 0;
+  try { const t = JSON.parse(sessionStorage.getItem("biomia-streak")); if (t && SIDES.every(s => Number.isInteger(t[s]?.n) && (!t[s].n || byId[t[s].c]))) streak = t; } catch {}
+  const keep = () => { try { sessionStorage.setItem("biomia-streak", JSON.stringify(streak)); } catch {} };
+  const flame = s => streak[s].n > 1 ? `<span class="vsStreak" aria-label="${streak[s].n} wins in a row">🔥${streak[s].n}</span>` : "";
+  // A streak is over: if it makes the top ten, that player signs with three letters
+  async function endStreak(s) { const {n, c} = streak[s]; streak[s] = {n: 0}; keep(); if (!Hall.fits(n)) return; const name = await sign(s, n, c), e = Hall.add(name, n, c); Sound.fanfare(); await board(e); }
+  function sign(s, n, c) {
+    return new Promise(done => {
+      panel(`<h2>New high score!</h2><p>Player ${s === "L" ? 1 : 2} won ${n} matches in a row with ${byId[c].name}. Sign your name:</p><div class="vsSign">${[0, 1, 2].map(i => `<div><button type="button" data-turn="u" data-i="${i}" aria-label="Letter ${i + 1}: next">▲</button><b>A</b><button type="button" data-turn="b" data-i="${i}" aria-label="Letter ${i + 1}: previous">▼</button></div>`).join("")}</div><p class="vsNote" aria-live="polite">${s === "L" ? "<kbd>W</kbd><kbd>S</kbd> change letter, <kbd>A</kbd><kbd>D</kbd> move, <kbd>F</kbd> confirm" : "<kbd>↑</kbd><kbd>↓</kbd> change letter, <kbd>←</kbd><kbd>→</kbd> move, <kbd>K</kbd> confirm"}</p>`, [["sign", "Done"]]);
+      mode = "sign"; document.activeElement?.blur(); signing = {s, at: 0, l: [0, 0, 0], done}; letters();
+    });
+  }
+  const letters = () => $("vsMenu").querySelectorAll(".vsSign>div").forEach((d, i) => { d.classList.toggle("on", i === signing.at); d.querySelector("b").textContent = String.fromCharCode(65 + signing.l[i]); });
+  function turn(k) { const q = signing; if (!q) return; if (k === "u" || k === "b") q.l[q.at] = (q.l[q.at] + (k === "u" ? 1 : 25)) % 26; else if (k === "l" || k === "p") q.at = Math.max(0, q.at - 1); else if (k === "r") q.at = Math.min(2, q.at + 1); else if (k === "a") { if (q.at < 2) q.at++; else return signed(); } Sound.click(); letters(); }
+  function signed() { const q = signing, name = String.fromCharCode(...q.l.map(n => 65 + n)); if (Hall.rude(name)) { $("vsMenu").querySelector(".vsNote").textContent = "Please choose different letters."; q.at = 0; letters(); return; } signing = null; Sound.coin(); q.done(name); }
+  function board(mine) { return new Promise(done => { panel(`<h2>🏆 Hall of Fame</h2><p>Longest winning streaks on this device</p>${Hall.table(mine)}`, [["ok", mine ? "Continue" : "Close"], ...(mine || Hall.empty() ? [] : [["wipe", "Erase table"]])]); resume = () => { resume = null; $("vsMenu").hidden = true; done(); }; }); }
+  async function hall() { const id = match; Sound.click(); await board(); if (id === match) { mode = "select"; document.activeElement?.blur(); } }
+  // Leaving in the middle of a match ends the streak of whoever is behind, so nobody can dodge a loss
+  async function leave(next, all) {
+    const ends = all ? SIDES : []; if (!all && resume && w?.live) { const gap = w.L.wins - w.R.wins || w.L.hp - w.R.hp; if (gap) ends.push(gap < 0 ? "L" : "R"); }
+    resume = null; for (const s of ends) await endStreak(s); next();
+  }
+
   // ---- Controls: keyboard, touch buttons and game controllers all end up in act() ----
   function act(s, k, down) {
+    if (mode === "sign" && signing?.s === s) { clearTimeout(again); if (down && (k === "u" || k === "b")) { const go = () => { if (mode === "sign" && held[s][k]) { turn(k); again = setTimeout(go, 110); } }; again = setTimeout(go, 380); } } // hold to run through the letters
     if (down === !!held[s][k]) return; held[s][k] = down; if (!down) return;
     if (mode === "fight") { if ((k === "a" || k === "p") && w) Duel.press(w[s], k); }
-    else if (mode === "select") choose(s, k); else if (mode === "menu") menu(k);
+    else if (mode === "select") choose(s, k); else if (mode === "sign") { if (s === signing?.s) turn(k); } else if (mode === "menu") menu(k);
   }
   addEventListener("keydown", e => {
     if (mode === "off" || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.code === "Escape" || e.code === "KeyP") { e.preventDefault(); if (!e.repeat) mode === "fight" ? pause() : mode === "select" ? close() : resume && resume(); return; }
+    if (e.code === "Escape" || e.code === "KeyP") { e.preventDefault(); if (!e.repeat) mode === "fight" ? pause() : mode === "select" ? leave(close, true) : resume && resume(); return; }
     const k = KEYS[e.code]; if (!k) return; e.preventDefault(); if (!e.repeat) act(...k, true);
   });
   addEventListener("keyup", e => { const k = KEYS[e.code]; if (k && mode !== "off") act(...k, false); });
@@ -38,11 +73,11 @@ const Versus = (() => {
   const bars = c => [["Power", c.power], ["Guard", c.guard], ["Speed", c.speed]].map(([n, v]) => `<li><span>${n}</span><i style="--v:${v * 10}%"></i></li>`).join("");
   function side(s) {
     const c = CREATURES[cursor[s]], n = s === "L" ? 1 : 2;
-    return `<h2>Player ${n}</h2><div class="vsArt"><img src="creatures/${c.id}.webp" alt=""></div><h3>${c.name}</h3><ul class="vsStats">${bars(c)}</ul><p class="vsPerk">${Duel.PERKS[Duel.perk(c)]}</p><p class="vsReady" aria-live="polite">${locked[s] ? "Ready!" : touch.matches ? (s === "L" || locked.L ? "Tap a creature" : "Your turn is next") : `Press <kbd>${s === "L" ? "F" : "K"}</kbd> to pick`}</p>`;
+    return `<h2>Player ${n} ${flame(s)}</h2><div class="vsArt"><img src="creatures/${c.id}.webp" alt=""></div><h3>${c.name}</h3><ul class="vsStats">${bars(c)}</ul><p class="vsPerk">${Duel.PERKS[Duel.perk(c)]}</p><p class="vsReady" aria-live="polite">${locked[s] ? "Ready!" : touch.matches ? (s === "L" || locked.L ? "Tap a creature" : "Your turn is next") : `Press <kbd>${s === "L" ? "F" : "K"}</kbd> to pick`}</p>`;
   }
   function select() {
     mode = "select"; resume = null; match++; locked = {L: false, R: false}; letGo(); G.fresh(); Sound.setFight(false); tidy(); root.className = "vsSelect"; body.removeAttribute("data-fighting");
-    root.innerHTML = `<div class="vsTop"><button type="button" data-do="exit">Exit</button><p>Best of 3 rounds. The arena is picked at random.</p></div>
+    root.innerHTML = `<div class="vsTop"><button type="button" data-do="exit">Exit</button><button type="button" data-do="hall">🏆 Hall of Fame</button><p>Best of 3 rounds. The arena is picked at random.</p></div>
       <section class="vsSide" data-s="L" aria-label="Player 1">${side("L")}</section>
       <div id="vsGrid" role="group" aria-label="Creatures">${CREATURES.map((c, i) => `<button type="button" class="in-${c.home}" data-i="${i}" tabindex="-1" style="background-image:url(homes/${c.home}.webp)" aria-label="${c.name}"><img src="creatures/${c.id}.webp" alt=""></button>`).join("")}</div>
       <section class="vsSide" data-s="R" aria-label="Player 2">${side("R")}</section>
@@ -59,14 +94,15 @@ const Versus = (() => {
   function lock(s) { locked[s] = true; const c = CREATURES[cursor[s]]; Sound.coin(); Sound.cry(c.id); Sound.loadVoices(c.id); SIDES.forEach(show); if (locked.L && locked.R) { const id = match; setTimeout(() => id === match && mode === "select" && begin(), 750); } }
   root.addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.turn) { if (signing) { signing.at = +b.dataset.i; turn(b.dataset.turn); } return; }
     if (b.dataset.i) { const s = !locked.L ? "L" : !locked.R ? "R" : null; if (s) { cursor[s] = +b.dataset.i; lock(s); } b.blur(); }
-    if (b.dataset.do) ({exit: close, resume: () => resume && resume(), pause, rematch: () => begin(true), pick: select})[b.dataset.do]();
+    if (b.dataset.do) ({exit: () => leave(close, true), resume: () => resume && resume(), ok: () => resume && resume(), pause, rematch: () => begin(true), pick: () => leave(select), hall, sign: () => signing && signed(), wipe: () => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Really erase? This can't be undone"; return; } Hall.wipe(); resume && resume(); }})[b.dataset.do]();
   });
 
   // ---- A match ----
   function hud() {
     const pips = s => `<div class="vsPips">${"<i></i>".repeat(Duel.RULE.rounds)}</div>`;
-    root.className = "vsFight"; root.innerHTML = SIDES.map(s => `<div class="vsBar" data-s="${s}"><div class="vsName"><b>${CREATURES[cursor[s]].name}</b>${pips(s)}</div><div class="bar"><i class="lag"></i><i class="hp"></i></div><div class="vsPower"><i></i><span>Special ready!</span></div></div>`).join("") + `<div id="vsTime" role="timer">60</div><button type="button" id="vsPause" data-do="pause" aria-label="Pause">❚❚</button>`
+    root.className = "vsFight"; root.innerHTML = SIDES.map(s => `<div class="vsBar" data-s="${s}"><div class="vsName"><b>${byId[G.state[s]].name} ${flame(s)}</b>${pips(s)}</div><div class="bar"><i class="lag"></i><i class="hp"></i></div><div class="vsPower"><i></i><span>Special ready!</span></div></div>`).join("") + `<div id="vsTime" role="timer">60</div><button type="button" id="vsPause" data-do="pause" aria-label="Pause">❚❚</button>`
       + `<div class="vsTouch">${SIDES.map(s => `<div data-s="${s}">${[["p", "⭐", "Special"], ["u", "▲", "Jump"], ["a", "🥊", "Attack"], ["l", "◀", "Left"], ["b", "🛡️", "Block"], ["r", "▶", "Right"]].map(([k, t, n]) => `<button type="button" tabindex="-1" data-k="${k}" aria-label="${n}">${t}</button>`).join("")}</div>`).join("")}</div><div id="vsMenu" hidden></div>`;
     for (const s of SIDES) { const b = root.querySelector(`.vsBar[data-s=${s}]`); el[s] = {hp: b.querySelectorAll(".bar i"), power: b.querySelector(".vsPower i"), box: b, pips: b.querySelectorAll(".vsPips i"), was: {}}; }
     el.time = $("vsTime");
@@ -171,14 +207,15 @@ const Versus = (() => {
     G.say(final ? `${who} wins!` : `${win.c.name} wins round ${n}`); FX.emit(k, p.x, p.y, final ? 50 : 24, {a: -Math.PI / 2, spread: 2.4, v: [200, 560], c, s: [4, 10], life: [.8, 1.6]});
     if (!G.calm.matches) mover(s).animate([0, -.16, 0, -.1, 0].map((y, i) => ({transform: `translateY(${y * 100}%) scale(${i % 2 ? .96 : 1.06},${i % 2 ? 1.06 : .93})`})), {duration: 900, easing: "ease-in-out"});
     if (!final) { Sound.coin(); await nap(1900); if (id === match) round(id, now, n + 1); return; }
+    const l = other(s), run = streak[s] = {n: streak[s].n + 1, c: win.c.id}, ended = streak[l].n; keep(); // no predictions here: only wins count
     Sound.fanfare(); setTimeout(() => id === match && Sound.say(win.c.id), 650); for (let i = 0; i < 4; i++) setTimeout(() => id === match && FX.emit("star", FX.R(.15, .85) * G.stage.clientWidth, -10, 16, {a: Math.PI / 2, spread: 1.6, v: [60, 260], g: 160, c: ["#ffd21f", "#5cc8ff", "#7be04a", "#ff7a59", "#fff"], s: [5, 11], life: [1.6, 2.6]}), i * 260);
-    await nap(2600); if (id !== match) return; $("call").textContent = "";
-    panel(`<h2>${who} wins the match!</h2><p>${win.c.name} beat ${win === now.L ? now.R.c.name : now.L.c.name}, ${win.wins} rounds to ${(win === now.L ? now.R : now.L).wins}.</p>`, [["rematch", "🥊 Rematch"], ["pick", "Change creatures"], ["exit", "Exit"]]);
+    await nap(2600); if (id !== match) return; $("call").textContent = ""; await endStreak(l); if (id !== match) return;
+    panel(`<h2>${who} wins the match!</h2><p>${win.c.name} beat ${win === now.L ? now.R.c.name : now.L.c.name}, ${win.wins} rounds to ${(win === now.L ? now.R : now.L).wins}.</p>${run.n > 1 ? `<p class="vsRun">🔥 ${run.n} wins in a row!</p>` : ""}${ended > 1 ? `<p>That ends a streak of ${ended}.</p>` : ""}`, [["rematch", "🥊 Rematch"], ["pick", "Change creatures"], ["exit", "Exit"]]);
   }
 
   // ---- Pause and results menus: either player can use them ----
   let resume = null;
-  function panel(html, buttons) { mode = "menu"; letGo(); const m = $("vsMenu"); m.innerHTML = `<div role="dialog" aria-modal="true">${html}<div class="vsButtons">${buttons.map(([d, t]) => `<button type="button" data-do="${d}">${t}</button>`).join("")}</div></div>`; m.hidden = false; m.querySelector("button").focus({preventScroll: true}); }
+  function panel(html, buttons) { mode = "menu"; letGo(); let m = $("vsMenu"); if (!m) { m = document.createElement("div"); m.id = "vsMenu"; root.append(m); } m.innerHTML = `<div role="dialog" aria-modal="true">${html}<div class="vsButtons">${buttons.map(([d, t]) => `<button type="button" data-do="${d}">${t}</button>`).join("")}</div></div>`; m.hidden = false; m.querySelector("button").focus({preventScroll: true}); }
   function menu(k) { const l = [...$("vsMenu").querySelectorAll("button")], i = l.indexOf(document.activeElement); if (k === "a") return (l[i] || l[0]).click(); const d = {u: -1, l: -1, b: 1, r: 1}[k]; if (d) { l[(i + d + l.length) % l.length].focus(); Sound.click(); } }
   function pause() {
     if (mode === "wait") { wantPause = true; return; } if (mode !== "fight") return;
@@ -188,5 +225,5 @@ const Versus = (() => {
   }
   function close() { mode = "off"; match++; w = null; resume = null; cancelAnimationFrame(raf); letGo(); tidy(); box("R").classList.remove("rival"); body.removeAttribute("data-fighting"); root.hidden = true; root.innerHTML = ""; G.exit(); }
   function open() { root.hidden = false; Sound.fanfare(); document.activeElement?.blur(); select(); run(); }
-  return {wire: g => G = g, open, _w: () => ({w, mode, held})};
+  return {wire: g => G = g, open, _w: () => ({w, mode, held, streak})};
 })();
