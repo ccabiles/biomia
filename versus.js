@@ -20,12 +20,15 @@ const Versus = (() => {
       wipe() { list = []; save(); }, table: mine => list.length ? `<ol class="vsHall">${list.map((e, i) => `<li${e === mine ? ' class="mine"' : ""}><span>${i + 1}</span><img src="creatures/${e.with}.webp" alt="${byId[e.with].name}"><b>${e.name}</b><em>${e.wins} wins</em></li>`).join("")}</ol>` : `<p>No names yet. Win ${LEAST} or more matches in a row to get on the board.</p>`, empty: () => !list.length
     };
   })();
-  let streak = {L: {n: 0}, R: {n: 0}}, signing = null, again = 0;
+  // Playing alone: cpu is the difficulty, or null with two players. Wins against the CPU stay out of the hall of fame
+  const LEVELS = [null, "easy", "medium", "hard"], title = l => l[0].toUpperCase() + l.slice(1); let cpu = null, brain = null;
+  let streak = {L: {n: 0}, R: {n: 0}}, duo, signing = null, again = 0;
   try { const t = JSON.parse(sessionStorage.getItem("biomia-streak")); if (t && SIDES.every(s => Number.isInteger(t[s]?.n) && (!t[s].n || byId[t[s].c]))) streak = t; } catch {}
-  const keep = () => { try { sessionStorage.setItem("biomia-streak", JSON.stringify(streak)); } catch {} };
+  duo = streak; const keep = () => { try { sessionStorage.setItem("biomia-streak", JSON.stringify(duo)); } catch {} };
+  function rival(level) { cpu = level; streak = level ? {L: {n: 0}, R: {n: 0}} : duo; body.toggleAttribute("data-cpu", !!level); }
   const flame = s => streak[s].n > 1 ? `<span class="vsStreak" aria-label="${streak[s].n} wins in a row">🔥${streak[s].n}</span>` : "";
   // A streak is over: if it makes the top ten, that player signs with three letters
-  async function endStreak(s) { const {n, c} = streak[s]; streak[s] = {n: 0}; keep(); if (!Hall.fits(n)) return; const name = await sign(s, n, c), e = Hall.add(name, n, c); Sound.fanfare(); await board(e); }
+  async function endStreak(s) { const {n, c} = streak[s]; streak[s] = {n: 0}; keep(); if (cpu || !Hall.fits(n)) return; const name = await sign(s, n, c), e = Hall.add(name, n, c); Sound.fanfare(); await board(e); }
   function sign(s, n, c) {
     return new Promise(done => {
       panel(`<h2>New high score!</h2><p>Player ${s === "L" ? 1 : 2} won ${n} matches in a row with ${byId[c].name}. Sign your name:</p><div class="vsSign">${[0, 1, 2].map(i => `<div><button type="button" data-turn="u" data-i="${i}" aria-label="Letter ${i + 1}: next">▲</button><b>A</b><button type="button" data-turn="b" data-i="${i}" aria-label="Letter ${i + 1}: previous">▼</button></div>`).join("")}</div><p class="vsNote" aria-live="polite">${s === "L" ? "<kbd>W</kbd><kbd>S</kbd> change letter, <kbd>A</kbd><kbd>D</kbd> move, <kbd>F</kbd> confirm" : "<kbd>↑</kbd><kbd>↓</kbd> change letter, <kbd>←</kbd><kbd>→</kbd> move, <kbd>K</kbd> confirm"}</p>`, [["sign", "Done"]]);
@@ -40,6 +43,7 @@ const Versus = (() => {
   // Leaving in the middle of a match ends the streak of whoever is behind, so nobody can dodge a loss
   async function leave(next, all) {
     const ends = all ? SIDES : []; if (!all && resume && w?.live) { const gap = w.L.wins - w.R.wins || w.L.hp - w.R.hp; if (gap) ends.push(gap < 0 ? "L" : "R"); }
+    if (all) rival(null);
     resume = null; for (const s of ends) await endStreak(s); next();
   }
 
@@ -58,16 +62,18 @@ const Versus = (() => {
       + glove("R", "Left", [9.4, 4.75], [[8.1, 3.1, 8.7], [8.55, 2.5, 9], [9.25, 2.2, 9.4], [10.25, 2.2, 10], [10.7, 4.05, 10, 4.8]]) + glove("R", "Right", [16.95, 5.95], [[15.9, 4.18, 16.35], [16.9, 4.18, 16.85], [17.9, 4.18, 17.4], [18.6, 4.7, 17.7], [15.35, 5.1, 16.3, 5.9]]);
     return `<svg class="vsKeys" viewBox="-6 -4 1224 474" role="img" aria-label="Keyboard. Player 1: left hand on A, S and D, with W to jump; right hand on F to attack and G for the special. Player 2: left hand on K to attack and L for the special; right hand on the arrow keys.">${caps}${hands}</svg>`;
   }
-  const padPicture = () => `<div class="vsPads">${SIDES.map((s, i) => `<div class="${s}"><h3>Player ${i + 1}</h3><div>${[["p", "⭐"], ["u", "▲"], ["a", "🥊"], ["l", "◀"], ["b", "🛡️"], ["r", "▶"]].map(([k, t]) => `<span data-key="${s + k}">${t}<small>${WORDS[k]}</small></span>`).join("")}</div></div>`).join("")}</div>`;
+  const ICON = {p: "⭐", u: "▲", a: "🥊", l: "◀", b: "🛡️", r: "▶"}, clusters = () => cpu ? [["L", [..."lbr"]], ["L", [..."uap"]]] : SIDES.map(s => [s, [..."pualbr"]]);
+  const padPicture = () => `<div class="vsPads">${clusters().map(([s, ks], i) => `<div class="${s}"><h3>${cpu ? ["Left thumb", "Right thumb"][i] : `Player ${i + 1}`}</h3><div>${ks.map(k => `<span data-key="${s + k}">${ICON[k]}<small>${WORDS[k]}</small></span>`).join("")}</div></div>`).join("")}</div>`;
   function controls() {
     const from = mode, back = resume, t = touch.matches; try { sessionStorage.setItem("biomia-keys", 1); } catch {}
-    panel(`<h2>${t ? "Your buttons" : "Where to put your hands"}</h2>${t ? "<p>Player 1 uses the buttons on the left, Player 2 the ones on the right.</p>" + padPicture() : `<div class="vsWho"><b class="L">Player 1</b><b class="R">Player 2</b></div>${keyboard()}<p>Try your keys now: they light up when you press them.</p><p class="vsSmall">Using a controller? Stick moves, <b>A</b> jumps, <b>B</b> blocks, <b>X</b> attacks, <b>Y</b> is your special.</p>`}`, [["ok", "Got it"]]);
+    panel(`<h2>${t ? "Your buttons" : "Where to put your hands"}</h2>${t ? (cpu ? "" : "<p>Player 1 uses the buttons on the left, Player 2 the ones on the right.</p>") + padPicture() : `<div class="vsWho"><b class="L">Player 1</b><b class="R">Player 2</b></div>${keyboard()}<p>Try your keys now: they light up when you press them.${cpu ? " Playing alone, you can use either side." : ""}</p><p class="vsSmall">Using a controller? Stick moves, <b>A</b> jumps, <b>B</b> blocks, <b>X</b> attacks, <b>Y</b> is your special.</p>`}`, [["ok", "Got it"]]);
     $("vsMenu").firstElementChild.classList.add("wide"); mode = "keys";
     resume = () => { resume = null; $("vsMenu").hidden = true; document.activeElement?.blur(); if (from === "select") { mode = "select"; return; } mode = "fight"; pause(); resume = back; };
   }
 
   // ---- Controls: keyboard, touch buttons and game controllers all end up in act() ----
   function act(s, k, down) {
+    if (cpu && mode !== "keys") s = "L"; // alone, either set of keys works
     if (mode === "sign" && signing?.s === s) { clearTimeout(again); if (down && (k === "u" || k === "b")) { const go = () => { if (mode === "sign" && held[s][k]) { turn(k); again = setTimeout(go, 110); } }; again = setTimeout(go, 380); } } // hold to run through the letters
     if (down === !!held[s][k]) return; held[s][k] = down; if (mode === "keys") { root.querySelector(`[data-key="${s + k}"]`)?.classList.toggle("lit", down); if (down) Sound.click(); return; } if (!down) return;
     if (mode === "fight") { if ((k === "a" || k === "p") && w) Duel.press(w[s], k); }
@@ -85,7 +91,7 @@ const Versus = (() => {
   function pollPads() { // one controller plays the right side; two take a side each
     const list = [...(navigator.getGamepads?.() || [])].filter(p => p?.connected);
     list.slice(0, 2).forEach((p, i) => {
-      const s = list.length > 1 ? SIDES[i] : "R", now = {}; p.buttons.forEach((b, n) => { if (PAD[n] && b.pressed) now[PAD[n]] = true; }); const [x = 0, y = 0] = p.axes; if (x < -.5) now.l = true; if (x > .5) now.r = true; if (y < -.6) now.u = true; if (y > .6) now.b = true;
+      const s = cpu ? "L" : list.length > 1 ? SIDES[i] : "R", now = {}; p.buttons.forEach((b, n) => { if (PAD[n] && b.pressed) now[PAD[n]] = true; }); const [x = 0, y = 0] = p.axes; if (x < -.5) now.l = true; if (x > .5) now.r = true; if (y < -.6) now.u = true; if (y > .6) now.b = true;
       const was = pads[p.index] || {}; for (const k of "lrubap") if (!!now[k] !== !!was[k]) act(s, k, !!now[k]);
       const st = !!p.buttons[9]?.pressed; if (st && !was.st) mode === "fight" ? pause() : resume && resume(); now.st = st; pads[p.index] = now;
     });
@@ -96,37 +102,40 @@ const Versus = (() => {
   const bars = c => [["Power", c.power], ["Guard", c.guard], ["Speed", c.speed]].map(([n, v]) => `<li><span>${n}</span><i style="--v:${v * 10}%"></i></li>`).join("");
   function side(s) {
     const c = CREATURES[cursor[s]], n = s === "L" ? 1 : 2;
-    return `<h2>Player ${n} ${flame(s)}</h2><div class="vsArt"><img src="creatures/${c.id}.webp" alt=""></div><h3>${c.name}</h3><ul class="vsStats">${bars(c)}</ul><p class="vsPerk">${Duel.PERKS[Duel.perk(c)]}</p><p class="vsReady" aria-live="polite">${locked[s] ? "Ready!" : touch.matches ? (s === "L" || locked.L ? "Tap a creature" : "Your turn is next") : `Press <kbd>${s === "L" ? "F" : "K"}</kbd> to pick`}</p>`;
+    return `<h2>${cpu && s === "R" ? `🤖 CPU: ${title(cpu)}` : `Player ${n}`} ${flame(s)}</h2><div class="vsArt"><img src="creatures/${c.id}.webp" alt=""></div><h3>${c.name}</h3><ul class="vsStats">${bars(c)}</ul><p class="vsPerk">${Duel.PERKS[Duel.perk(c)]}</p><p class="vsReady" aria-live="polite">${locked[s] ? "Ready!" : cpu && s === "R" ? "Picks after you" : touch.matches ? (s === "L" || locked.L ? "Tap a creature" : "Your turn is next") : `Press <kbd>${s === "L" ? "F" : "K"}</kbd> to pick`}</p>`;
   }
   function select() {
     mode = "select"; resume = null; match++; locked = {L: false, R: false}; letGo(); G.fresh(); Sound.setFight(false); tidy(); root.className = "vsSelect"; body.removeAttribute("data-fighting");
-    root.innerHTML = `<div class="vsTop"><button type="button" data-do="exit">Exit</button><button type="button" data-do="hall">🏆 Hall of Fame</button><button type="button" data-do="keys">🎮 Controls</button><p>Best of 3 rounds. The arena is picked at random.</p></div>
+    root.innerHTML = `<div class="vsTop"><button type="button" data-do="exit">Exit</button><button type="button" data-do="hall">🏆 Hall of Fame</button><button type="button" data-do="keys">🎮 Controls</button><div class="vsRival" role="group" aria-label="Opponent">${LEVELS.map(l => `<button type="button" data-level="${l || ""}" aria-pressed="${l === cpu}">${l ? `🤖 ${title(l)}` : "👥 2 players"}</button>`).join("")}</div><p>Best of 3 rounds. Matching creatures allowed!</p></div>
       <section class="vsSide" data-s="L" aria-label="Player 1">${side("L")}</section>
       <div id="vsGrid" role="group" aria-label="Creatures">${CREATURES.map((c, i) => `<button type="button" class="in-${c.home}" data-i="${i}" tabindex="-1" style="background-image:url(homes/${c.home}.webp)" aria-label="${c.name}"><img src="creatures/${c.id}.webp" alt=""></button>`).join("")}</div>
       <section class="vsSide" data-s="R" aria-label="Player 2">${side("R")}</section>
-      <div class="vsHelp">${SIDES.map(s => `<dl>${HELP[s].map(([k, v]) => `<div><dt>${k.split(" ").map(x => `<kbd>${x}</kbd>`).join("")}</dt><dd>${v}</dd></div>`).join("")}</dl>`).join(`<p>Land and block hits to fill your power bar, then use your special. Block or jump to stop a rival's.</p>`)}</div>`;
+      <div class="vsHelp">${SIDES.map(s => `<dl>${HELP[s].map(([k, v]) => `<div><dt>${k.split(" ").map(x => `<kbd>${x}</kbd>`).join("")}</dt><dd>${v}</dd></div>`).join("")}</dl>`).join(`<p>Land and block hits to fill your power bar, then use your special. Block or jump to stop a rival's.${cpu ? " Either set of keys works." : ""}</p>`)}</div>`;
     mark();
   }
   function mark() { [...$("vsGrid").children].forEach((b, i) => { b.classList.toggle("p1", cursor.L === i); b.classList.toggle("p2", cursor.R === i); b.classList.toggle("ok1", cursor.L === i && locked.L); b.classList.toggle("ok2", cursor.R === i && locked.R); }); }
   function show(s) { const box = root.querySelector(`.vsSide[data-s=${s}]`); box.innerHTML = side(s); box.classList.toggle("ok", locked[s]); mark(); }
   function choose(s, k) {
     if (k === "a") { if (!locked[s]) lock(s); return; }
-    if (k === "p") { if (locked[s] && !(locked.L && locked.R)) { locked[s] = false; show(s); } return; } // changed their mind
+    if (k === "p") { if (locked[s] && !(locked.L && locked.R)) { locked[s] = false; show(s); } else if (!locked[s]) { Sound.click(); rival(LEVELS[(LEVELS.indexOf(cpu) + 1) % 4]); select(); } return; } // changed their mind
     if (locked[s]) return; const n = CREATURES.length, c = cols(), i = cursor[s], to = {l: i - 1, r: i + 1, u: i - c, b: i + c}[k]; if ((k === "l" || k === "r") ? true : to >= 0 && to < n) { cursor[s] = (to + n) % n; Sound.click(); show(s); }
   }
-  function lock(s) { locked[s] = true; const c = CREATURES[cursor[s]]; Sound.coin(); Sound.cry(c.id); Sound.loadVoices(c.id); SIDES.forEach(show); if (locked.L && locked.R) { const id = match; setTimeout(() => id === match && mode === "select" && begin(), 750); } }
+  const draw1 = () => { let i; do i = Math.random() * CREATURES.length | 0; while (i === cursor.R); return i; };
+  async function cpuPicks() { const id = match; for (let i = 0; i < 9; i++) { await nap(60 + i * 16); if (id !== match || mode !== "select" || !locked.L) return; cursor.R = draw1(); Sound.click(); show("R"); } lock("R"); }
+  function lock(s) { locked[s] = true; const c = CREATURES[cursor[s]]; Sound.coin(); Sound.cry(c.id); Sound.loadVoices(c.id); SIDES.forEach(show); if (cpu && s === "L") cpuPicks(); if (locked.L && locked.R) { const id = match; setTimeout(() => id === match && mode === "select" && begin(), 750); } }
   root.addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.turn) { if (signing) { signing.at = +b.dataset.i; turn(b.dataset.turn); } return; }
-    if (b.dataset.i) { const s = !locked.L ? "L" : !locked.R ? "R" : null; if (s) { cursor[s] = +b.dataset.i; lock(s); } b.blur(); }
-    if (b.dataset.do) ({exit: () => leave(close, true), resume: () => resume && resume(), ok: () => resume && resume(), pause, rematch: () => begin(true), pick: () => leave(select), hall, keys: controls, sign: () => signing && signed(), wipe: () => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Really erase? This can't be undone"; return; } Hall.wipe(); resume && resume(); }})[b.dataset.do]();
+    if (b.dataset.level !== undefined) { if ((b.dataset.level || null) !== cpu) { Sound.click(); rival(b.dataset.level || null); select(); } return; }
+    if (b.dataset.i) { const s = !locked.L ? "L" : !locked.R && !cpu ? "R" : null; if (s) { cursor[s] = +b.dataset.i; lock(s); } b.blur(); }
+    if (b.dataset.do) ({exit: () => leave(close, true), resume: () => resume && resume(), ok: () => resume && resume(), pause, rematch: () => begin(true), next: () => { cursor.R = draw1(); begin(); }, pick: () => leave(select), hall, keys: controls, sign: () => signing && signed(), wipe: () => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Really erase? This can't be undone"; return; } Hall.wipe(); resume && resume(); }})[b.dataset.do]();
   });
 
   // ---- A match ----
   function hud() {
     const pips = s => `<div class="vsPips">${"<i></i>".repeat(Duel.RULE.rounds)}</div>`;
-    root.className = "vsFight"; root.innerHTML = SIDES.map(s => `<div class="vsBar" data-s="${s}"><div class="vsName"><b>${byId[G.state[s]].name} ${flame(s)}</b>${pips(s)}</div><div class="bar"><i class="lag"></i><i class="hp"></i></div><div class="vsPower"><i></i><span>Special ready!</span></div></div>`).join("") + `<div id="vsTime" role="timer">60</div><button type="button" id="vsPause" data-do="pause" aria-label="Pause">❚❚</button>`
-      + `<div class="vsTouch">${SIDES.map(s => `<div data-s="${s}">${[["p", "⭐", "Special"], ["u", "▲", "Jump"], ["a", "🥊", "Attack"], ["l", "◀", "Left"], ["b", "🛡️", "Block"], ["r", "▶", "Right"]].map(([k, t, n]) => `<button type="button" tabindex="-1" data-k="${k}" aria-label="${n}">${t}</button>`).join("")}</div>`).join("")}</div><div id="vsMenu" hidden></div>`;
+    root.className = "vsFight"; root.innerHTML = SIDES.map(s => `<div class="vsBar" data-s="${s}"><div class="vsName"><b>${cpu && s === "R" ? "🤖 " : ""}${byId[G.state[s]].name} ${flame(s)}</b>${pips(s)}</div><div class="bar"><i class="lag"></i><i class="hp"></i></div><div class="vsPower"><i></i><span>Special ready!</span></div></div>`).join("") + `<div id="vsTime" role="timer">60</div><button type="button" id="vsPause" data-do="pause" aria-label="Pause">❚❚</button>`
+      + `<div class="vsTouch">${clusters().map(([s, ks]) => `<div data-s="${s}">${ks.map(k => `<button type="button" tabindex="-1" data-k="${k}" aria-label="${WORDS[k]}">${ICON[k]}</button>`).join("")}</div>`).join("")}</div><div id="vsMenu" hidden></div>`;
     for (const s of SIDES) { const b = root.querySelector(`.vsBar[data-s=${s}]`); el[s] = {hp: b.querySelectorAll(".bar i"), power: b.querySelector(".vsPower i"), box: b, pips: b.querySelectorAll(".vsPips i"), was: {}}; }
     el.time = $("vsTime");
     root.querySelectorAll(".vsTouch button").forEach(b => { const s = b.parentElement.dataset.s, k = b.dataset.k; b.addEventListener("pointerdown", e => { e.preventDefault(); b.setPointerCapture(e.pointerId); act(s, k, true); }); for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) b.addEventListener(t, () => act(s, k, false)); b.addEventListener("contextmenu", e => e.preventDefault()); });
@@ -149,7 +158,7 @@ const Versus = (() => {
   }
   function tidy() { for (const s of SIDES) { const f = box(s), m = f.firstElementChild; m.getAnimations().forEach(a => a.cancel()); m.style.transform = ""; m.style.opacity = ""; f.classList.remove("out", "hurt", "shift", "guard", "dizzy", "safe", "rival"); f.style.zIndex = ""; } $("call").textContent = ""; }
   async function round(id, old, n) {
-    w = Duel.round(byId[G.state.L], byId[G.state.R], G.state.arena, old); if (old) tidy(); G.fresh(); G.Rig.ease = 1; hold = 0; box("R").classList.toggle("rival", G.state.L === G.state.R); mode = "wait"; score(); Sound.setFight(true); Sound.setDanger(false);
+    w = Duel.round(byId[G.state.L], byId[G.state.R], G.state.arena, old); if (old) tidy(); G.fresh(); G.Rig.ease = 1; hold = 0; brain = cpu && Duel.cpu(cpu); box("R").classList.toggle("rival", G.state.L === G.state.R); mode = "wait"; score(); Sound.setFight(true); Sound.setDanger(false);
     run(); await nap(n === 1 ? 1300 : 300); if (id !== match) return; // the first round waits for both to beam in
     G.say(n > 2 ? "Final round" : `Round ${n}`); Sound.beep(); await nap(1250); if (id !== match) return;
     G.say("Fight!", true); Sound.beep(true); Sound.say("fight"); mode = "fight"; last = performance.now(); await nap(700); if (id === match && $("call").textContent === "Fight!") $("call").textContent = "";
@@ -162,7 +171,8 @@ const Versus = (() => {
     let dt = Math.min(.05, (now - last) / 1000); last = now; if (now < hold) return; if (mode === "end") dt *= G.KO.slow;
     const cinema = SIDES.some(s => w[s].act?.kind === "special"); G.Rig.ease = cinema ? 0 : .16; // the camera holds still during a special, so its effects land in the right place
     const half = G.stage.clientWidth / 2 / G.Rig.ppu / G.Rig.zoom - 1.7; w.view = cinema ? [G.Rig.pan - half, G.Rig.pan + half] : null;
-    if (mode !== "wait") for (let left = dt; left > 0; left -= 1 / 120) Duel.step(w, Math.min(left, 1 / 120), mode === "fight" ? held : {L: {}, R: {}}, tell);
+    const keys = mode === "fight" ? {L: held.L, R: brain ? brain(w.R, w.L, w, dt) : held.R} : {L: {}, R: {}};
+    if (mode !== "wait") for (let left = dt; left > 0; left -= 1 / 120) Duel.step(w, Math.min(left, 1 / 120), keys, tell);
     show3(now / 1000); score();
   }
   // Puts both creatures where the rules say they are
@@ -226,14 +236,14 @@ const Versus = (() => {
       G.slow(G.KO.slow); const fall = G.topple(s, G.KO.ms, Math.sign(loser.x - by.x) || 1); shake(); G.freeze(G.FREEZE.ko, p); hold = performance.now() + G.FREEZE.ko; setTimeout(() => id === match && Sound.yell(loser.c.id), 90); G.say("K.O.!", true); await fall; if (id !== match) return; G.slow(1);
     } else { G.say("Time!"); Sound.beep(true); await nap(1500); if (id !== match) return; win = now.L.hp === now.R.hp ? null : now.L.hp > now.R.hp ? now.L : now.R; }
     const n = now.L.wins + now.R.wins + 1; if (!win) { G.say("Draw! Play it again"); await nap(1700); if (id === match) round(id, now, n); return; }
-    win.wins++; score(); const s = sideOf(win), p = G.place(s), who = s === "L" ? "Player 1" : "Player 2", [k, c] = STUFF[win.c.id], final = win.wins >= Duel.RULE.rounds;
-    G.say(final ? `${who} wins!` : `${win.c.name} wins round ${n}`); FX.emit(k, p.x, p.y, final ? 50 : 24, {a: -Math.PI / 2, spread: 2.4, v: [200, 560], c, s: [4, 10], life: [.8, 1.6]});
+    win.wins++; score(); const s = sideOf(win), p = G.place(s), who = cpu ? (s === "L" ? "You" : "The CPU") : s === "L" ? "Player 1" : "Player 2", wins = cpu && s === "L" ? "win" : "wins", [k, c] = STUFF[win.c.id], final = win.wins >= Duel.RULE.rounds;
+    G.say(final ? `${who} ${wins}!` : `${win.c.name} wins round ${n}`); FX.emit(k, p.x, p.y, final ? 50 : 24, {a: -Math.PI / 2, spread: 2.4, v: [200, 560], c, s: [4, 10], life: [.8, 1.6]});
     if (!G.calm.matches) mover(s).animate([0, -.16, 0, -.1, 0].map((y, i) => ({transform: `translateY(${y * 100}%) scale(${i % 2 ? .96 : 1.06},${i % 2 ? 1.06 : .93})`})), {duration: 900, easing: "ease-in-out"});
     if (!final) { Sound.coin(); await nap(1900); if (id === match) round(id, now, n + 1); return; }
     const l = other(s), run = streak[s] = {n: streak[s].n + 1, c: win.c.id}, ended = streak[l].n; keep(); // no predictions here: only wins count
     Sound.fanfare(); setTimeout(() => id === match && Sound.say(win.c.id), 650); for (let i = 0; i < 4; i++) setTimeout(() => id === match && FX.emit("star", FX.R(.15, .85) * G.stage.clientWidth, -10, 16, {a: Math.PI / 2, spread: 1.6, v: [60, 260], g: 160, c: ["#ffd21f", "#5cc8ff", "#7be04a", "#ff7a59", "#fff"], s: [5, 11], life: [1.6, 2.6]}), i * 260);
     await nap(2600); if (id !== match) return; $("call").textContent = ""; await endStreak(l); if (id !== match) return;
-    panel(`<h2>${who} wins the match!</h2><p>${win.c.name} beat ${win === now.L ? now.R.c.name : now.L.c.name}, ${win.wins} rounds to ${(win === now.L ? now.R : now.L).wins}.</p>${run.n > 1 ? `<p class="vsRun">🔥 ${run.n} wins in a row!</p>` : ""}${ended > 1 ? `<p>That ends a streak of ${ended}.</p>` : ""}`, [["rematch", "🥊 Rematch"], ["pick", "Change creatures"], ["exit", "Exit"]]);
+    panel(`<h2>${who} ${wins} the match!</h2><p>${win.c.name} beat ${win === now.L ? now.R.c.name : now.L.c.name}, ${win.wins} rounds to ${(win === now.L ? now.R : now.L).wins}.</p>${run.n > 1 && !(cpu && s === "R") ? `<p class="vsRun">🔥 ${run.n} wins in a row!</p>` : ""}${ended > 1 ? `<p>That ends a streak of ${ended}.</p>` : ""}`, [...(cpu && s === "L" ? [["next", "🥊 Next opponent"], ["rematch", "Rematch"]] : [["rematch", "🥊 Rematch"]]), ["pick", "Change creatures"], ["exit", "Exit"]]);
   }
 
   // ---- Pause and results menus: either player can use them ----

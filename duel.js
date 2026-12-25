@@ -90,5 +90,24 @@ const Duel = (() => {
   // Called at the moment a special move connects on screen
   function land(w, f, tell) { const o = f === w.L ? w.R : w.L, far = Math.abs(o.x - (f.act?.aim ?? o.x)); if (o.y > 1.7 || far > 3) { if (w.live) tell("dodge", {a: f, d: o}); return "dodge"; } return strike(w, f, o, "special", tell); }
   const done = f => { if (f.act?.kind === "special") f.act = null; };
-  return {RULE, PERKS, perk, round, step, press, land, done};
+
+  // ---- Computer player: presses the same buttons as a person, with the same rules and no extra damage ----
+  // every: seconds between decisions; react: seconds to notice a special; stop: chance to block or jump one; guard, hit, power: how readily it blocks, attacks and uses its special
+  const CPU = {easy: {every: .3, react: .5, stop: .3, guard: .15, hit: .5, power: .35, chase: .7}, medium: {every: .2, react: .35, stop: .6, guard: .36, hit: .7, power: .6, chase: .85}, hard: {every: .15, react: .25, stop: .8, guard: .5, hit: .8, power: .8, chase: .92}};
+  function cpu(level, rnd = Math.random) {
+    const q = CPU[level]; let wait = .3, k = {}, seen = null, plan = null;
+    return (f, o, w, dt) => {
+      const gap = Math.abs(o.x - f.x), to = o.x > f.x ? "r" : "l", away = to === "r" ? "l" : "r", far = rooted(f.c), sp = o.act?.kind === "special" ? o.act : null;
+      if (sp !== seen) { seen = sp; k = {}; wait = 0; plan = sp && rnd() < q.stop ? (rnd() < .8 ? "b" : "u") : null; } // one decision per special
+      if (sp) return sp.t > q.react && plan ? (plan === "u" && f.y > 0 ? {} : {[plan]: 1}) : {};
+      if ((wait -= dt) > 0) return k; wait = q.every * (.7 + rnd() * .6); k = {};
+      const threat = (o.act && gap < 4.6) || w.shots.some(s => s.o === f);
+      if (threat && rnd() < q.guard) { k[rnd() < .7 ? "b" : "u"] = 1; return k; }
+      if (f.power >= 100 && o.y <= 0 && rnd() < q.power) { press(f, "p"); return k; }
+      if (gap < (far ? 7 : 3.6) && o.safe <= 0 && rnd() < q.hit) { press(f, "a"); return k; }
+      if (far) k[gap < 4 ? away : gap > 8 ? to : rnd() < .5 ? to : away] = 1; else if (gap > 3 || rnd() < .4) k[rnd() < q.chase ? to : away] = 1;
+      if (rnd() < .07) k.u = 1; return k;
+    };
+  }
+  return {RULE, PERKS, perk, round, step, press, land, done, cpu};
 })();
