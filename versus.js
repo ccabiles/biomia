@@ -77,7 +77,7 @@ const Versus = (() => {
     if (mode === "sign" && signing?.s === s) { clearTimeout(again); if (down && (k === "u" || k === "b")) { const go = () => { if (mode === "sign" && held[s][k]) { turn(k); again = setTimeout(go, 110); } }; again = setTimeout(go, 380); } } // hold to run through the letters
     if (down === !!held[s][k]) return; held[s][k] = down; if (mode === "keys") { root.querySelector(`[data-key="${s + k}"]`)?.classList.toggle("lit", down); if (down) Sound.click(); return; } if (!down) return;
     if (mode === "fight") { if ((k === "a" || k === "p") && w) Duel.press(w[s], k); }
-    else if (mode === "select") choose(s, k); else if (mode === "sign") { if (s === signing?.s) turn(k); } else if (mode === "menu") menu(k);
+    else if (mode === "select") choose(s, k); else if (mode === "talk") { if (k === "a") onward?.(); } else if (mode === "sign") { if (s === signing?.s) turn(k); } else if (mode === "menu") menu(k);
   }
   addEventListener("keydown", e => {
     if (mode === "off" || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -124,7 +124,7 @@ const Versus = (() => {
   async function cpuPicks() { const id = match; for (let i = 0; i < 9; i++) { await nap(60 + i * 16); if (id !== match || mode !== "select" || !locked.L) return; cursor.R = draw1(); Sound.click(); show("R"); } lock("R"); }
   function lock(s) { locked[s] = true; const c = CREATURES[cursor[s]]; Sound.coin(); Sound.cry(c.id); Sound.loadVoices(c.id); SIDES.forEach(show); if (cpu && s === "L") cpuPicks(); if (locked.L && locked.R) { const id = match; setTimeout(() => id === match && mode === "select" && begin(), 750); } }
   root.addEventListener("click", e => {
-    const b = e.target.closest("button"); if (!b) return;
+    const b = e.target.closest("button"); if (!b) { if (mode === "talk") onward?.(); return; }
     if (b.dataset.turn) { if (signing) { signing.at = +b.dataset.i; turn(b.dataset.turn); } return; }
     if (b.dataset.level !== undefined) { if ((b.dataset.level || null) !== cpu) { Sound.click(); rival(b.dataset.level || null); select(); } return; }
     if (b.dataset.i) { const s = !locked.L ? "L" : !locked.R && !cpu ? "R" : null; if (s) { cursor[s] = +b.dataset.i; lock(s); } b.blur(); }
@@ -243,7 +243,25 @@ const Versus = (() => {
     const l = other(s), run = streak[s] = {n: streak[s].n + 1, c: win.c.id}, ended = streak[l].n; keep(); // no predictions here: only wins count
     Sound.fanfare(); setTimeout(() => id === match && Sound.say(win.c.id), 650); for (let i = 0; i < 4; i++) setTimeout(() => id === match && FX.emit("star", FX.R(.15, .85) * G.stage.clientWidth, -10, 16, {a: Math.PI / 2, spread: 1.6, v: [60, 260], g: 160, c: ["#ffd21f", "#5cc8ff", "#7be04a", "#ff7a59", "#fff"], s: [5, 11], life: [1.6, 2.6]}), i * 260);
     await nap(2600); if (id !== match) return; $("call").textContent = ""; await endStreak(l); if (id !== match) return;
-    panel(`<h2>${who} ${wins} the match!</h2><p>${win.c.name} beat ${win === now.L ? now.R.c.name : now.L.c.name}, ${win.wins} rounds to ${(win === now.L ? now.R : now.L).wins}.</p>${run.n > 1 && !(cpu && s === "R") ? `<p class="vsRun">🔥 ${run.n} wins in a row!</p>` : ""}${ended > 1 ? `<p>That ends a streak of ${ended}.</p>` : ""}`, [...(cpu && s === "L" ? [["next", "🥊 Next opponent"], ["rematch", "Rematch"]] : [["rematch", "🥊 Rematch"]]), ["pick", "Change creatures"], ["exit", "Exit"]]);
+    interview(win, win === now.L ? now.R : now.L, `${who} ${wins} the match <span class="vsScore">${win.wins}–${(win === now.L ? now.R : now.L).wins}!</span>`, `${run.n > 1 && !(cpu && s === "R") ? `<p class="vsRun">🔥 ${run.n} wins in a row!</p>` : ""}${ended > 1 ? `<p>That ends a streak of ${ended}.</p>` : ""}`, [...(cpu && s === "L" ? [["next", "🥊 Next opponent"], ["rematch", "Rematch"]] : [["rematch", "🥊 Rematch"]]), ["pick", "Change creatures"], ["exit", "Exit"]]);
+  }
+
+  // ---- Interview after a match (the jokes are in taunts.js). Attack finishes a line, then moves on; Esc skips it all ----
+  let onward = null;
+  async function interview(win, lose, title, notes, buttons) {
+    const id = match, s = sideOf(win), l = other(s), t = Taunts.talk({win: win.c, lose: lose.c, arena: w.arena, shutout: !lose.wins, close: lose.wins > 0 && win.hp <= 35}), said = [[s, t.lines[0]], [l, t.lines[1]], [s, t.lines[2]]];
+    const seat = x => { const f = x === s ? win : lose, tag = cpu ? (x === "L" ? "You" : "CPU") : x === "L" ? "Player 1" : "Player 2"; return `<div class="vsGuest ${x} ${f === win ? "won" : "lost"}${x === "R" && win.c === lose.c ? " twin" : ""}" data-s="${x}"><div class="vsFace" style="background-image:url(homes/${w.arena}.webp)"><div class="${(x === "L") === (f.c.face === "left") ? "turn" : ""}"><img src="creatures/${f.c.id}.webp" alt=""></div><span class="vsMic" aria-hidden="true">🎤</span></div><p class="vsTag"><b>${f.c.name}</b> <span>${tag}</span></p>${said.map(([y, text], i) => y === x ? `<p class="vsSays" data-i="${i}">${[...text].map(ch => `<i>${ch}</i>`).join("").replace(/<\/i><i>/g, "")}</p>` : "").join("")}</div>`; };
+    panel(`<h2>${title}</h2>${notes}<div class="vsShow">${seat("L")}<b class="vsLive">Post-fight interview</b>${seat("R")}</div><p class="vsWords">${t.notes.join("<br>")}</p><p class="vsNext">${touch.matches ? "Tap" : "Press attack"} for the next line</p>`, buttons);
+    const m = $("vsMenu"), dialog = m.firstElementChild, foot = m.querySelector(".vsButtons"), more = m.querySelector(".vsNext"); dialog.classList.add("wide"); m.classList.add("talking"); document.activeElement?.blur(); foot.hidden = true; mode = "talk"; let all = false; const early = performance.now() + 450; // ignore leftover button mashing
+    resume = () => { all = true; onward?.(); }; const press = ms => new Promise(r => { const t = setTimeout(r, ms); onward = () => { clearTimeout(t); r(true); }; }), alive = () => id === match && mode === "talk";
+    for (const [i, [x, text]] of said.entries()) {
+      const p = m.querySelector(`.vsSays[data-i="${i}"]`), f = x === s ? win : lose, hz = 130 + (10 - f.c.power) * 34 + f.c.speed * 9; m.querySelectorAll(".vsGuest").forEach(g => g.classList.toggle("on", g.dataset.s === x)); p.classList.add("up"); if (i < 2 && !all) Sound.cry(f.c.id, f === lose);
+      for (let n = 1; n <= text.length && !all && !G.calm.matches; n++) { // letters appear one by one; the rest is already there, unseen, so nothing jumps
+        p.innerHTML = `${text.slice(0, n)}<i>${text.slice(n)}</i>`; if (n % 2 && /[a-z]/i.test(text[n - 1])) Sound.babble(hz); const quick = await press(/[.!?,]/.test(text[n - 1]) && text[n] === " " ? 230 : 30); if (!alive()) return; if (quick && performance.now() > early) break;
+      }
+      p.textContent = text; if (!all) await press(1500 + text.length * 48); if (!alive()) return;
+    }
+    onward = null; resume = null; mode = "menu"; letGo(); m.classList.remove("talking"); m.querySelectorAll(".vsGuest").forEach(g => g.classList.remove("on")); more.hidden = true; foot.hidden = false; await nap(250); if (id === match && mode === "menu") { foot.querySelector("button").focus({preventScroll: true}); foot.scrollIntoView({block: "nearest"}); }
   }
 
   // ---- Pause and results menus: either player can use them ----

@@ -275,6 +275,7 @@ const Sound = (() => {
   const click = () => ready() && tone(ctx.currentTime, 660, 880, .06, .12, "triangle");
   const coin = () => { if (!ready()) return; const t = ctx.currentTime; [988, 1319, 1568, 2093].forEach((f, i) => tone(t + i * .08, f, f, i === 3 ? .5 : .12, .16, "square", {lp: [5000, 2000]})); };
   const miss = () => { if (!ready()) return; const t = ctx.currentTime; [392, 370, 349, 262].forEach((f, i) => tone(t + i * .17, f, f * .97, i === 3 ? .6 : .15, .2, "sawtooth", {lp: [1500, 500]})); };
+  const babble = hz => { if (!ready()) return; const f = hz * (.85 + Math.random() * .4); tone(ctx.currentTime, f, f * .8, .06, .16, "square", {lp: [1800, 700]}); }; // one syllable of creature talk
   const beep = last => { if (!ready()) return; const t = ctx.currentTime; tone(t, last ? 880 : 440, last ? 880 : 440, last ? .5 : .18, .2, "square", {lp: [2600, 800]}); DRUMfx(t); };
   const DRUMfx = t => tone(t, 110, 40, .3, .6);
   function fanfare() { if (!ready()) return; const t = ctx.currentTime + .05; [[0, 523], [.13, 523], [.26, 523], [.39, 698], [.65, 587], [.78, 698], [.91, 880]].forEach(([o, f], i) => { for (const m of [1, 1.26, .5]) tone(t + o, f * m, f * m, i > 5 ? .8 : i === 3 ? .24 : .12, .1, "sawtooth", {lp: [3500, 1200], a: .01}); }); }
@@ -287,7 +288,7 @@ const Sound = (() => {
   document.addEventListener("visibilitychange", () => ctx && (document.hidden ? ctx.suspend() : ctx.resume()));
   for (const e of ["pointerup", "keydown", "click"]) addEventListener(e, init, true);
   return {
-    on, cry, yell, loadVoices, hit, power, swish, footstep: step1, weather, click, enter, thud, block, parry, dodge, coin, miss, beep, fanfare, say, preload: k => ctx && load(k),
+    on, cry, yell, loadVoices, hit, power, swish, footstep: step1, weather, click, enter, thud, block, parry, dodge, coin, miss, beep, babble, fanfare, say, preload: k => ctx && load(k),
     setArena(a) { if (a !== arena) { arena = a; step = 0; if (ctx) wet.gain.setTargetAtTime(SONGS[a].room, ctx.currentTime, .1); } }, setFight(f) { if (f && !fighting) step = 0; fighting = f; danger = false; }, setDanger(d) { danger = d; },
     toggle(k) { on[k] = !on[k]; try { localStorage.setItem("biomia-sound", JSON.stringify(on)); } catch {} if (ctx) ramp(k === "music" ? musicBus : fxBus, on[k] ? VOL[k] : 0, .1); return on[k]; },
     // Used only for checking sound offline
