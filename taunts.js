@@ -60,7 +60,7 @@ const Taunts = (() => {
   function talk({win, lose, arena, shutout, close}) {
     const twin = win.id === lose.id, a = pick([[5, OWN[win.id].win], [2, WIN], [2, PLACE[arena]], [win.home === arena ? 2 : 0, HOME], [shutout ? 1.5 : 0, SHUTOUT], [close ? 4 : 0, CLOSE], [twin ? 7 : 0, TWIN.win]].filter(g => g[0]));
     const b = pick([[5, OWN[lose.id].lose], [4, LOSE], [twin ? 6 : 0, TWIN.lose]].filter(g => g[0])), c = pick([[1, LAST[b[0]]]]), lines = [a, b.slice(2), c];
-    return {lines, notes: WORDS.filter(([r]) => lines.some(l => r.test(l))).map(w => w[1]).slice(0, 2)};
+    return {lines, mood: b[0], notes: WORDS.filter(([r]) => lines.some(l => r.test(l))).map(w => w[1]).slice(0, 2)};
   }
   return {talk, OWN, LAST, PLACE, all: () => [WIN, HOME, SHUTOUT, CLOSE, ...Object.values(PLACE), ...Object.values(LAST), TWIN.win, LOSE.map(x => x.slice(2)), TWIN.lose.map(x => x.slice(2)), ...Object.values(OWN).flatMap(o => [o.win, o.lose.map(x => x.slice(2))])].flat()};
 })();

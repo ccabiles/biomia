@@ -14,7 +14,7 @@ It is a plain website with no build step. Open `index.html` through any web serv
 - **Environmental challenges:** edit `events.js`. `CHALLENGE_CHANCE` sets how often they appear. Add `?challenge=flood` (or `heat`, `drought`, `sand`, `wind`, `storm`, `cold`, `dark`, `salt`, `quake`, `any`) before the `#` in the address to see one every time.
 - **Points and badges:** edit `score.js`. They are saved in each visitor's own browser, not online.
 - **Fight speed:** edit `PACE` in `game.js`. `FREEZE` there sets the pause on big hits. `KO` sets the slow-motion knockout.
-- **After-match interviews:** every joke is in `taunts.js`
+- **After-match interviews:** every joke is in `taunts.js`, and the loser's cartoon injuries are placed in `injuries.js`
 - **Two-player mode:** `RULE` in `duel.js` sets round length, damage, jump height and power gains, and `CPU` there sets how tough each computer opponent is; keys are at the top of `versus.js`. Its hall of fame is saved in each browser, not online
 - **Title screen:** `TITLE` in `game.js` sets the arena order, how long each stays and the crossfade time
 - **Blocks, parries and dodges:** `blocks`, `dodges` and `RIPOSTE` in `rules.js`; dodge wording is `dodgeWhy` in `data.js`
