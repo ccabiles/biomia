@@ -1,6 +1,6 @@
 # Biomia
 
-A creature battle game: pick two of 27 creatures and one of eight arenas, then watch them fight. Features and environment decide the winner. The only luck is that about one battle in ten is hit by an environmental challenge.
+A creature battle game with two modes. In Watch & Predict, pick two of 27 creatures and one of eight arenas, then watch them fight. Features and environment decide the winner. In Fight to Win, one or two players control the creatures. The only luck in Watch & Predict is that about one battle in ten is hit by an environmental challenge.
 
 It is a plain website with no build step. Open `index.html` through any web server, or host the folder with GitHub Pages.
 
@@ -15,7 +15,7 @@ It is a plain website with no build step. Open `index.html` through any web serv
 - **Points and badges:** edit `score.js`. They are saved in each visitor's own browser, not online.
 - **Fight speed:** edit `PACE` in `game.js`. `FREEZE` there sets the pause on big hits. `KO` sets the slow-motion knockout.
 - **After-match interviews:** every joke is in `taunts.js`, and the loser's cartoon injuries are placed in `injuries.js`
-- **Two-player mode:** `RULE` in `duel.js` sets round length, damage, jump height and power gains, and `CPU` there sets how tough each computer opponent is; keys are at the top of `versus.js`. Its hall of fame is saved in each browser, not online
+- **Fight to Win mode:** `RULE` in `duel.js` sets round length, damage, jump height and power gains, and `CPU` there sets how tough each computer opponent is; keys are at the top of `versus.js`. Its hall of fame is saved in each browser, not online
 - **Title screen:** `TITLE` in `game.js` sets the arena order, how long each stays and the crossfade time
 - **Blocks, parries and dodges:** `blocks`, `dodges` and `RIPOSTE` in `rules.js`; dodge wording is `dodgeWhy` in `data.js`
 - **"Why will it win?" answers:** `whyOptions` in `rules.js`

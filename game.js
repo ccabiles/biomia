@@ -270,8 +270,8 @@ function logoButton(b, emoji, word) {
   const n = word.length, id = b.id + "Word", clip = b.id + "Clip", W = (emoji ? 150 : 96) + n * 37, mid = (n - 1) / 2, each = f => [...word].map((_, i) => f((i - mid) / mid)).join(" ");
   const drop = [...word].map((_, i) => { const y = k => 9 * ((k - mid) / mid) ** 2; return (i ? y(i) - y(i - 1) : y(0)).toFixed(1); }).join(" ");
   const text = `x="${W / 2 + (emoji ? 34 : -4)}" y="86" dy="${drop}" rotate="${each(k => (k * 6).toFixed(1))}" text-anchor="middle"`, plate = `M30 20Q${W / 2} 4 ${W - 30} 20Q${W - 9} 24 ${W - 8} 44L${W - 12} 88Q${W - 14} 104 ${W - 34} 107Q${W / 2} 120 34 107Q14 104 12 88L8 44Q9 24 30 20Z`;
-  b.setAttribute("aria-label", word);
-  b.innerHTML = `<svg viewBox="0 0 ${W} 124" aria-hidden="true"><defs><text id="${id}" ${text}>${word}</text><clipPath id="${clip}"><text ${text}>${word}</text></clipPath></defs>
+  b.setAttribute("aria-label", word); const text2 = word.replace("&", "&amp;");
+  b.innerHTML = `<svg viewBox="0 0 ${W} 124" aria-hidden="true"><defs><text id="${id}" ${text}>${text2}</text><clipPath id="${clip}"><text ${text}>${text2}</text></clipPath></defs>
     <path d="${plate}" transform="translate(0 7)" fill="#020c3f"/><path d="${plate}" fill="url(#goBlue)" stroke="url(#goRim)" stroke-width="7"/>
     <path d="M31 28Q${W / 2} 13 ${W - 31} 28Q${W - 19} 31 ${W - 18} 43Q${W / 2} 25 18 43Q19 31 31 28Z" fill="#fff" opacity=".22"/>
     <use href="#${id}" y="5" fill="#010a3c" stroke="#010a3c" stroke-width="16"/><use href="#${id}" fill="#05197a" stroke="#05197a" stroke-width="12"/><use href="#${id}" x="1.5" y="3" fill="#f55c00" stroke="#f55c00" stroke-width="2"/><use href="#${id}" x="-1" y="-1.8" fill="#fff" stroke="#fff" stroke-width="2"/><use href="#${id}" fill="url(#goGold)"/>
@@ -458,7 +458,7 @@ $("badges").addEventListener("click", e => {
 $("shuffle").addEventListener("click", () => { const pick = l => l[Math.random() * l.length | 0]; state.L = pick(CREATURES).id; do state.R = pick(CREATURES).id; while (state.R === state.L); state.arena = pick(ARENAS).id; draw(); Sound.click(); });
 $("go").addEventListener("click", ask); $("replay").addEventListener("click", () => start(true));
 $("again").addEventListener("click", leaveBattle);
-$("logo").addEventListener("click", () => { closeCards(); setup(); view("grid"); scrollTo({top: 0, behavior: calm.matches ? "auto" : "smooth"}); });
+$("logo").addEventListener("click", () => { Sound.click(); goHome(); });
 $("speed").addEventListener("click", e => { const fast = speed === PACE.normal; speed = fast ? PACE.double : PACE.normal; FX.setSpeed(speed * slow); e.target.setAttribute("aria-pressed", fast); e.target.textContent = fast ? "Normal speed" : "Double speed"; });
 $("skip").addEventListener("click", () => { skipping = true; wakers.forEach(f => f()); FX.clear(); });
 for (const [id, k] of [["music", "music"], ["effects", "fx"]]) { $(id).setAttribute("aria-pressed", Sound.on[k]); $(id).addEventListener("click", () => $(id).setAttribute("aria-pressed", Sound.toggle(k))); }
@@ -527,7 +527,7 @@ $("big").addEventListener("click", () => $("big").close());
 $("gPick").addEventListener("click", e => { const s = e.target.dataset.side, id = CREATURES[mid % N].id; if (!s) return; if (state[other(s)] === id) state[other(s)] = state[s]; state[s] = id; state.slot = other(s); draw(); Sound.click(); Sound.cry(id); scrollTo({top: 0, behavior: calm.matches ? "auto" : "smooth"}); });
 
 // ---- Title screen: the logo over the 3D arenas, which fade into one another ----
-// Links to a matchup skip it. Start opens the arena that is showing.
+// Links to a matchup skip it. Watch & Predict opens the arena that is showing; Fight to Win opens versus mode.
 const TITLE = {order: ["desert", "marine", "rainforest", "arctic", "savanna", "mangrove", "tundra", "boreal"], hold: 5200, fade: 2200}; // ms each arena stays, and how long a crossfade takes
 let titleTimer = 0;
 function titleArena(id) {
@@ -535,9 +535,14 @@ function titleArena(id) {
   const old = [...$("scene").children]; $("scene").insertAdjacentHTML("beforeend", `<svg viewBox="0 0 1600 800" preserveAspectRatio="xMidYMax slice">${SCENES[id]}</svg>`); setTimeout(() => intro && old.forEach(e => e.remove()), TITLE.fade);
 }
 function openTitle() {
-  intro = true; document.body.dataset.intro = ""; logoButton($("start"), "", "Start"); titleArena(TITLE.order[Math.random() * 8 | 0]);
+  intro = true; document.body.dataset.intro = ""; logoButton($("start"), "🔮", "Watch & Predict"); logoButton($("duel"), "🥊", "Fight to Win"); titleArena(TITLE.order[Math.random() * 8 | 0]);
   setTimeout(() => window.World || stage.classList.add("flat"), 3500); // no 3D here: show the drawn arenas instead
   if (!calm.matches) titleTimer = setInterval(() => document.hidden || titleArena(TITLE.order[(TITLE.order.indexOf(state.arena) + 1) % 8]), TITLE.hold + TITLE.fade);
+}
+// Back to the title screen from anywhere
+function goHome() {
+  if (intro) return; document.querySelectorAll("dialog[open]").forEach(d => d.close()); closeCards(); setup(); view("grid"); scrollTo(0, 0);
+  if (location.hash) history.replaceState(null, "", location.pathname + location.search); openTitle();
 }
 function closeTitle() {
   if (!intro) return; intro = false; clearInterval(titleTimer); Sound.click();
@@ -545,16 +550,18 @@ function closeTitle() {
   document.startViewTransition && !calm.matches ? document.startViewTransition(open) : open();
 }
 $("start").addEventListener("click", closeTitle);
-addEventListener("keydown", e => { if (intro && !e.repeat && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); closeTitle(); } });
+$("duel").addEventListener("click", () => openVersus());
+addEventListener("keydown", e => { // arrow keys move between the two buttons; Enter presses the chosen one
+  if (!intro || e.ctrlKey || e.metaKey || e.altKey) return; const at = document.activeElement, on = at === $("start") || at === $("duel");
+  if (/^Arrow/.test(e.key) || (!on && (e.key === "Enter" || e.key === " "))) { e.preventDefault(); (at === $("start") ? $("duel") : $("start")).focus({focusVisible: true}); }
+});
 
-// ---- Two-player mode (versus.js), opened with a secret code on the title screen ----
-const CODE = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"]; let typed = [], leaf = [], usual = speed;
+// ---- Two-player mode (versus.js), opened with Fight to Win on the title screen ----
+let usual = speed;
 function openVersus() {
-  if (versus) return; intro = false; versus = true; clearInterval(titleTimer); typed = []; leaf = []; usual = speed; speed = 1; stage.classList.remove("flat"); body.dataset.vs = ""; delete body.dataset.intro; body.dataset.phase = "versus"; scrollTo(0, 0); draw(); Versus.open();
+  if (versus) return; intro = false; versus = true; clearInterval(titleTimer); usual = speed; speed = 1; stage.classList.remove("flat"); body.dataset.vs = ""; delete body.dataset.intro; body.dataset.phase = "versus"; scrollTo(0, 0); draw(); history.replaceState(null, "", "#versus"); Sound.click(); Versus.open();
 }
-function closeVersus() { versus = false; speed = usual; Rig.ease = 1; delete body.dataset.vs; setup(); if (location.hash) history.replaceState(null, "", location.pathname + location.search); openTitle(); }
-addEventListener("keydown", e => { if (!intro) return; typed = [...typed, e.key.length === 1 ? e.key.toLowerCase() : e.key].slice(-CODE.length); if (typed.join() === CODE.join()) { e.preventDefault(); openVersus(); } });
-$("title").querySelector("img").addEventListener("click", e => { const r = e.target.getBoundingClientRect(); if ((e.clientX - r.left) / r.width < .74 || (e.clientY - r.top) / r.height > .5) return; leaf = [...leaf, e.timeStamp].slice(-5); if (leaf.length === 5 && leaf[4] - leaf[0] < 4000) openVersus(); });
+function closeVersus() { versus = false; speed = usual; Rig.ease = 1; delete body.dataset.vs; goHome(); }
 Versus.wire({state, stage, Rig, calm, face, draw, pose, place, context, say, topple, freeze, label, wait, logoButton, FREEZE, KO, exit: closeVersus,
   slow(v) { slow = v; FX.setSpeed(v); }, fresh() { run++; skipping = true; wakers.forEach(f => f()); skipping = false; slow = 1; frozen = 0; paused = []; FX.clear(); FX.setAir(state.arena); FX.setSpeed(1); document.querySelectorAll(".num").forEach(n => n.remove()); }});
 

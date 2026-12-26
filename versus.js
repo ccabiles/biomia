@@ -106,7 +106,7 @@ const Versus = (() => {
   }
   function select() {
     mode = "select"; resume = null; match++; locked = {L: false, R: false}; letGo(); G.fresh(); Sound.setFight(false); tidy(); root.className = "vsSelect"; body.removeAttribute("data-fighting");
-    root.innerHTML = `<div class="vsTop"><button type="button" data-do="exit">Exit</button><button type="button" data-do="hall">🏆 Hall of Fame</button><button type="button" data-do="keys">🎮 Controls</button><div class="vsRival" role="group" aria-label="Opponent">${LEVELS.map(l => `<button type="button" data-level="${l || ""}" aria-pressed="${l === cpu}">${l ? `🤖 ${title(l)}` : "👥 2 players"}</button>`).join("")}</div><p>Best of 3 rounds. Matching creatures allowed!</p></div>
+    root.innerHTML = `<div class="vsTop"><button type="button" class="vsLogo" data-do="exit" aria-label="Biomia: back to the home screen" title="Home"><img src="logo.webp" alt="" width="720" height="240"></button><button type="button" data-do="hall">🏆 Hall of Fame</button><button type="button" data-do="keys">🎮 Controls</button><div class="vsRival" role="group" aria-label="Opponent">${LEVELS.map(l => `<button type="button" data-level="${l || ""}" aria-pressed="${l === cpu}">${l ? `🤖 ${title(l)}` : "👥 2 players"}</button>`).join("")}</div><p>Best of 3 rounds. Matching creatures allowed!</p></div>
       <section class="vsSide" data-s="L" aria-label="Player 1">${side("L")}</section>
       <div id="vsGrid" role="group" aria-label="Creatures">${CREATURES.map((c, i) => `<button type="button" class="in-${c.home}" data-i="${i}" tabindex="-1" style="background-image:url(homes/${c.home}.webp)" aria-label="${c.name}"><img src="creatures/${c.id}.webp" alt=""></button>`).join("")}</div>
       <section class="vsSide" data-s="R" aria-label="Player 2">${side("R")}</section>
@@ -134,7 +134,7 @@ const Versus = (() => {
   // ---- A match ----
   function hud() {
     const pips = s => `<div class="vsPips">${"<i></i>".repeat(Duel.RULE.rounds)}</div>`;
-    root.className = "vsFight"; root.innerHTML = SIDES.map(s => `<div class="vsBar" data-s="${s}"><div class="vsName"><b>${cpu && s === "R" ? "🤖 " : ""}${byId[G.state[s]].name} ${flame(s)}</b>${pips(s)}</div><div class="bar"><i class="lag"></i><i class="hp"></i></div><div class="vsPower"><i></i><span>Special ready!</span></div></div>`).join("") + `<div id="vsTime" role="timer">60</div><button type="button" id="vsPause" data-do="pause" aria-label="Pause">❚❚</button>`
+    root.className = "vsFight"; root.innerHTML = SIDES.map(s => `<div class="vsBar" data-s="${s}"><div class="vsName"><b>${cpu && s === "R" ? "🤖 " : ""}${byId[G.state[s]].name} ${flame(s)}</b>${pips(s)}</div><div class="bar"><i class="lag"></i><i class="hp"></i></div><div class="vsPower"><i></i><span>Special ready!</span></div></div>`).join("") + `<div id="vsTime" role="timer">60</div><button type="button" id="vsPause" data-do="pause" aria-label="Pause">❚❚</button><button type="button" id="vsHome" class="vsLogo" data-do="pause" aria-label="Biomia: pause and go home" title="Home"><img src="logo.webp" alt="" width="720" height="240"></button>`
       + `<div class="vsTouch">${clusters().map(([s, ks]) => `<div data-s="${s}">${ks.map(k => `<button type="button" tabindex="-1" data-k="${k}" aria-label="${WORDS[k]}">${ICON[k]}</button>`).join("")}</div>`).join("")}</div><div id="vsMenu" hidden></div>`;
     for (const s of SIDES) { const b = root.querySelector(`.vsBar[data-s=${s}]`); el[s] = {hp: b.querySelectorAll(".bar i"), power: b.querySelector(".vsPower i"), box: b, pips: b.querySelectorAll(".vsPips i"), was: {}}; }
     el.time = $("vsTime");
@@ -243,7 +243,7 @@ const Versus = (() => {
     const l = other(s), run = streak[s] = {n: streak[s].n + 1, c: win.c.id}, ended = streak[l].n; keep(); // no predictions here: only wins count
     Sound.fanfare(); setTimeout(() => id === match && Sound.say(win.c.id), 650); for (let i = 0; i < 4; i++) setTimeout(() => id === match && FX.emit("star", FX.R(.15, .85) * G.stage.clientWidth, -10, 16, {a: Math.PI / 2, spread: 1.6, v: [60, 260], g: 160, c: ["#ffd21f", "#5cc8ff", "#7be04a", "#ff7a59", "#fff"], s: [5, 11], life: [1.6, 2.6]}), i * 260);
     await nap(2600); if (id !== match) return; $("call").textContent = ""; await endStreak(l); if (id !== match) return;
-    interview(win, win === now.L ? now.R : now.L, `${who} ${wins} the match <span class="vsScore">${win.wins}–${(win === now.L ? now.R : now.L).wins}!</span>`, `${run.n > 1 && !(cpu && s === "R") ? `<p class="vsRun">🔥 ${run.n} wins in a row!</p>` : ""}${ended > 1 ? `<p>That ends a streak of ${ended}.</p>` : ""}`, [...(cpu && s === "L" ? [["next", "🥊 Next opponent"], ["rematch", "Rematch"]] : [["rematch", "🥊 Rematch"]]), ["pick", "Change creatures"], ["exit", "Exit"]]);
+    interview(win, win === now.L ? now.R : now.L, `${who} ${wins} the match <span class="vsScore">${win.wins}–${(win === now.L ? now.R : now.L).wins}!</span>`, `${run.n > 1 && !(cpu && s === "R") ? `<p class="vsRun">🔥 ${run.n} wins in a row!</p>` : ""}${ended > 1 ? `<p>That ends a streak of ${ended}.</p>` : ""}`, [...(cpu && s === "L" ? [["next", "🥊 Next opponent"], ["rematch", "Rematch"]] : [["rematch", "🥊 Rematch"]]), ["pick", "Change creatures"], ["exit", "🏠 Home"]]);
   }
 
   // ---- Interview after a match (the jokes are in taunts.js). Attack finishes a line, then moves on; Esc skips it all ----
@@ -272,7 +272,7 @@ const Versus = (() => {
   function pause() {
     if (mode === "wait") { wantPause = true; return; } if (mode !== "fight") return;
     if (SIDES.some(s => w[s].act?.kind === "special")) { wantPause = true; return; } // finishes the special first
-    wantPause = false; Sound.setFight(false); panel("<h2>Paused</h2>", [["resume", "Keep fighting"], ["keys", "🎮 Controls"], ["pick", "Change creatures"], ["exit", "Exit"]]);
+    wantPause = false; Sound.setFight(false); panel("<h2>Paused</h2>", [["resume", "Keep fighting"], ["keys", "🎮 Controls"], ["pick", "Change creatures"], ["exit", "🏠 Home"]]);
     resume = () => { resume = null; $("vsMenu").hidden = true; document.activeElement?.blur(); mode = "fight"; last = performance.now(); Sound.setFight(true); if (SIDES.some(s => w[s].hp <= 30)) Sound.setDanger(true); };
   }
   function close() { mode = "off"; match++; w = null; resume = null; cancelAnimationFrame(raf); letGo(); tidy(); box("R").classList.remove("rival"); body.removeAttribute("data-fighting"); root.hidden = true; root.innerHTML = ""; G.exit(); }
